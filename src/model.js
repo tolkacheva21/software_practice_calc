@@ -1,4 +1,4 @@
-
+﻿
 import { MODEL } from "./modelData";
 
 export const DEFAULT_STATE = {
@@ -9,6 +9,7 @@ export const DEFAULT_STATE = {
     m: 1,
     b: 0.15,
     g: 0.01,
+    shape: "linear",
   })),
 
   functions: Array.from({ length: 81 }, () => ({
@@ -56,11 +57,20 @@ const aggregate = (x) =>
     );
   });
 
+// Законы изменения возмущения во времени: z(t) = (b + k·g·φ(t)) / m
+export const SHAPES = {
+  linear: { label: "линейный", text: "t", fn: (t) => t },
+  saturation: { label: "насыщение", text: "(1 − e^(−3t))", fn: (t) => 1 - Math.exp(-3 * t) },
+  sine: { label: "синус", text: "sin(2πt)", fn: (t) => Math.sin(2 * Math.PI * t) },
+  quadratic: { label: "квадратичный", text: "t²", fn: (t) => t * t },
+  logistic: { label: "S-кривая", text: "1/(1 + e^(−10(t−0,5)))", fn: (t) => 1 / (1 + Math.exp(-10 * (t - 0.5))) },
+};
+
 // Нормированные значения возмущений
 const zAt = (t, params) =>
-  params.map((p) =>
+  params.map((p, i) =>
     clamp(
-      (p.b + p.g * 100 * t) /
+      (p.b + p.g * MODEL.disturbances[i].k * (SHAPES[p.shape] ?? SHAPES.linear).fn(t)) /
       Math.max(p.m, 1e-9)
     )
   );
@@ -332,3 +342,4 @@ export function calculate(state) {
     equations: equationDetails,
   };
 }
+
