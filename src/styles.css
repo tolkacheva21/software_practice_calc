@@ -292,3 +292,101 @@
 .shape-select{display:flex;align-items:center;gap:7px;font-size:10px;color:#526575}.shape-select select{flex:1;min-width:0;border:1px solid #d6dce1;border-radius:3px;padding:4px 6px;font-size:10px;color:#253b4b;background:#fff}.disturbance{min-height:140px}
 
 .line-chart{min-width:640px}.line-chart text{font-size:10px;fill:#444}.line-chart .axis-title{font-size:11px;fill:#333}.result-grid{grid-template-columns:1fr}
+
+/* Таблица коэффициентов lambda и весов w */
+.lambda-panel{grid-column:1/-1}
+.lambda-hint{padding:8px 10px;font-size:9px;line-height:1.5;color:#73818d;border-bottom:1px solid #e6eaee}
+.lambda-wrap{max-height:420px;overflow:auto}
+.lambda-table{border-collapse:collapse;width:100%;font-size:10px;text-align:center}
+.lambda-table thead th{position:sticky;top:0;background:#f6f8fa;z-index:2;padding:6px 4px;border-bottom:1px solid #dce2e7;font-size:9px;color:#243443}
+.lambda-table tbody th{position:sticky;left:0;background:#fff;z-index:1;padding:3px 6px;border-bottom:1px solid #edf0f2;font-size:9px;color:#273c4d;text-align:left}
+.lambda-table td{padding:2px 3px;border-bottom:1px solid #edf0f2;border-right:1px solid #f2f5f7}
+.lambda-table input{width:100%;min-width:44px;border:1px solid #d6dce1;border-radius:3px;padding:3px 2px;font-size:9px;text-align:center;color:#253b4b;background:#fff;outline:none}
+.lambda-table input:focus{border-color:#42b8df;box-shadow:0 0 0 2px #42b8df20}
+.lambda-table input:disabled{background:#f4f6f8;color:#b3bcc4;border-color:#e6eaee}
+.lambda-off{background:#fafbfc}
+.lambda-foot{display:flex;align-items:center;gap:14px;padding:8px 10px;font-size:9px;color:#81909b;background:#f8fafb}
+.lambda-foot button{border:1px solid #cbd7df;background:white;color:#3d657b;border-radius:4px;padding:5px 10px;font-size:9px;cursor:pointer}
+.function-check{font-size:11px;font-weight:700;text-align:center}
+.function-check.ok{color:#2ca02c}
+.function-check.warn{color:#d62728}
+.function-row{grid-template-columns:58px minmax(60px,1fr) 26px minmax(60px,1fr) 26px minmax(60px,1fr) 26px minmax(60px,1fr) 14px}
+.series-field{display:flex;flex-direction:column;gap:4px;font-size:9px;color:#526575}
+.series-field input{width:100%;border:1px solid #d6dce1;border-radius:3px;padding:4px 6px;font-size:10px;color:#253b4b}
+.summary-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.p-mode{display:flex;align-items:center;gap:7px;font-size:11px;color:#5b6b78}
+.p-mode select{border:1px solid #d6dce1;border-radius:3px;padding:4px 6px;font-size:11px;color:#253b4b;background:#fff}
+.summary-note{margin:0 0 14px;font-size:10px;color:#81909b}
+.disturbance{min-height:170px}
+
+/* Расширенная таблица показателей: Q, границы, обратная нормировка, α, β */
+.indicator-table{table-layout:auto}
+.indicator-table th:first-child{width:30%}
+.indicator-table th:nth-child(2),.indicator-table th:nth-child(3),.indicator-table th:nth-child(4){width:12%}
+.indicator-table th:nth-child(5){width:7%}
+.indicator-table th:nth-child(6){width:9%}
+.indicator-table th:nth-child(7),.indicator-table th:nth-child(8){width:9%}
+.indicator-table input[type="checkbox"]{width:auto;accent-color:#259fc9}
+.input-grid{grid-template-columns:minmax(360px,1.25fr) minmax(300px,1fr) minmax(400px,1.3fr)}
+@media(max-width:1250px){.input-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.input-grid{grid-template-columns:1fr}}
+
+/* Контрольные суммы и разреженное представление матрицы A */
+.matrix-checks{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;font-size:11px;color:#526575;background:#f8fafb;border-bottom:1px solid #e6eaee}
+.matrix-checks.ok{background:#f3faf4}
+.matrix-checks.warn{background:#fdf4f4}
+.matrix-checks>b{color:#2ca02c;font-size:12px}
+.matrix-checks.warn>b{color:#d62728}
+.matrix-checks span b{color:#174db5;font-variant-numeric:tabular-nums}
+.matrix-checks button{margin-left:auto;border:1px solid #cbd7df;background:#fff;color:#3d657b;border-radius:4px;padding:6px 12px;font-size:10px;cursor:pointer}
+.matrix-legend{padding:8px 14px;font-size:10px;line-height:1.5;color:#73818d;border-bottom:1px solid #e6eaee}
+.cell-pos{background:#eaf5ec;color:#1e7b31;font-weight:700}
+.cell-neg{background:#fdeeee;color:#b32424;font-weight:700}
+.cell-zero{color:#c2cad1}
+.matrix-sparse{padding:12px 14px}
+.matrix-sparse h3{font-size:13px;color:#344a5a;margin:0 0 8px}
+.matrix-sparse-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:4px 14px;font-size:11px;color:#3f4b55}
+.matrix-sparse-list>div{display:flex;gap:5px;align-items:baseline}
+.matrix-sparse-list b{color:#244c83;min-width:28px}
+.summary-values{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:340px;overflow:auto}
+
+/* Начальные условия */
+.x0-mode{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:9px 12px;font-size:10px;color:#526575;background:#f8fafb;border-bottom:1px solid #e6eaee}
+.x0-mode>span{font-weight:700;color:#314b5f}
+.x0-mode label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.x0-mode input[type="radio"]{accent-color:#259fc9}
+.x0-note{padding:7px 12px;font-size:9px;line-height:1.45;color:#81909b;border-bottom:1px solid #e6eaee}
+.x0-foot{padding:8px 12px;font-size:9px;line-height:1.45;color:#81909b;background:#f8fafb}
+.threshold-empty{border-color:#e0a800!important;background:#fffdf3!important}
+.disturbance-warn{font-size:9px;line-height:1.4;color:#a06a00;background:#fffaf0;border-left:3px solid #e0a800;padding:5px 8px;border-radius:3px}
+.warnings-panel{margin:9px 0;padding:10px 14px;background:#fffaf0;border:1px solid #f0dca8;border-radius:4px;font-size:10px;color:#6b5a20}
+.warnings-panel>b{display:block;font-size:11px;color:#8a6d00;margin-bottom:5px}
+.warnings-panel ul{margin:0;padding-left:18px;line-height:1.6}
+
+/* Проверка адекватности */
+.fit-panel{display:flex;flex-direction:column;gap:12px}
+.fit-input label{display:flex;flex-direction:column;gap:5px;font-size:10px;color:#526575}
+.fit-input textarea{width:100%;border:1px solid #d6dce1;border-radius:4px;padding:7px 9px;font:inherit;font-size:11px;color:#253b4b;resize:vertical}
+.fit-input textarea:focus{border-color:#42b8df;outline:none;box-shadow:0 0 0 2px #42b8df20}
+.fit-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.fit-metrics>div{background:#f6f8fa;border-radius:6px;padding:9px 12px;display:flex;flex-direction:column;gap:3px}
+.fit-metrics span{font-size:9px;color:#73818d}
+.fit-metrics b{font-size:16px;color:#174db5;font-variant-numeric:tabular-nums}
+.fit-table-wrap{max-height:320px;overflow:auto;border:1px solid #e6eaee;border-radius:5px}
+.fit-table{border-collapse:collapse;width:100%;font-size:10px;font-variant-numeric:tabular-nums}
+.fit-table th{position:sticky;top:0;background:#f6f8fa;padding:6px 8px;text-align:left;border-bottom:1px solid #dce2e7;font-size:9px;color:#243443}
+.fit-table td{padding:4px 8px;border-bottom:1px solid #f0f3f5;color:#3f4b55}
+.fit-table .err-high{color:#d62728;font-weight:700}
+.fit-empty{font-size:11px;color:#81909b;margin:0}
+.fit-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.fit-actions button{border:1px solid #cbd7df;background:#fff;color:#3d657b;border-radius:4px;padding:7px 12px;font-size:10px;cursor:pointer}
+.fit-actions button:hover{background:#f2f7fa}
+.fit-note{font-size:10px;line-height:1.55;color:#73818d;margin:0}
+.fit-status{font-size:11px;margin:0;padding:9px 12px;border-radius:5px}
+.fit-status.ok{background:#f3faf4;color:#1e7b31}
+.fit-status.warn{background:#fdf4f4;color:#b32424}
+.sens-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.sens-groups>div{background:#f6f8fa;border-radius:6px;padding:9px 12px;display:flex;flex-direction:column;gap:3px}
+.sens-groups span{font-size:11px;font-weight:700;color:#314b5f}
+.sens-groups b{font-size:13px;color:#174db5;font-variant-numeric:tabular-nums}
+.sens-groups em{font-size:9px;font-style:normal;color:#81909b}
