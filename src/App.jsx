@@ -62,6 +62,29 @@ function ThresholdField({ value, onChange, title }) {
   );
 }
 
+// Случайные пороговые значения для возмущений-порогов (z₃ — задержка, мс; z₄ — число операций).
+const THRESHOLD_RANGES = {
+  3: { low: [20, 80], span: [60, 200] },
+  4: { low: [2, 8], span: [5, 15] },
+};
+const randomInt = (min, max) => Math.round(min + Math.random() * (max - min));
+
+function randomThreshold(id) {
+  const range = THRESHOLD_RANGES[id] ?? { low: [0, 20], span: [10, 50] };
+  const low = randomInt(...range.low);
+  return { low, crit: low + randomInt(...range.span) };
+}
+
+function withRandomThresholds(state) {
+  return {
+    ...state,
+    z: state.z.map((item, i) => {
+      const disturbance = MODEL.disturbances[i];
+      return disturbance?.kind === "threshold" ? { ...item, ...randomThreshold(disturbance.id) } : item;
+    }),
+  };
+}
+
 const PALETTE = [
   "#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e",
   "#17becf", "#8c564b", "#e377c2", "#7f7f7f",
@@ -360,7 +383,7 @@ function RadarChart({ row, initialRow }) {
 }
 
 export default function App() {
-  const [state, setState] = useState(DEFAULT_STATE);
+  const [state, setState] = useState(() => withRandomThresholds(DEFAULT_STATE));
   const [tab, setTab] = useState("input");
   const [rows, setRows] = useState(null);
   const [equationDetails, setEquationDetails] = useState([]);
@@ -421,8 +444,9 @@ export default function App() {
       ...previous,
       q: previous.q.map(() => Number((10 + Math.random() * 90).toFixed(2))),
       x0: previous.x0.map(() => Number((0.1 + Math.random() * 0.9).toFixed(2))),
-      z: previous.z.map((item) => ({
+      z: previous.z.map((item, i) => ({
         ...item,
+        ...(MODEL.disturbances[i].kind === "threshold" ? randomThreshold(MODEL.disturbances[i].id) : {}),
         m: Number((5 + Math.random() * 40).toFixed(2)),
         b: Number((Math.random() * 5).toFixed(2)),
         g: Number((Math.random() * 15).toFixed(2)),
@@ -465,7 +489,7 @@ export default function App() {
             <b>Структура модели:</b> 27 динамических характеристик x₁–x₂₇ (промежуточных компонентов X₁–X₄ нет), 5 внешних неблагоприятных возмущений z₁–z₅, 81 кубическая вспомогательная функция f₁–f₈₁ со своими коэффициентами и знаковая матрица связей A размером 27 × 32. Итоговая оценка P рассчитывается как среднее 27 показателей либо как взвешенная сумма Σwᵢxᵢ. Динамика рассчитывается методом Рунге — Кутты 4-го порядка.
           </div>
         </div>
-        <div className="top-stats"><span><b>27</b> показателей</span><span><b>4</b> компонента</span><span><b>5</b> возмущений</span></div>
+        <div className="top-stats"><span><b>27</b> показателей</span><span><b>5</b> возмущений</span></div>
       </header>
 
       <nav className="tabs">
@@ -539,23 +563,23 @@ export default function App() {
                   ) : (
                     <div className="disturbance-formula">
                       <span>q<sub>{i + 1}</sub>(t) =</span>
-                      <b>m</b>{field("m")}
+                      {field("m")}
                       <span>+</span>
-                      <b>b</b>{field("b")}
+                      {field("b")}
                       <span>·t</span>
                       {(state.z[i].shape ?? "sine") === "sine" ? <>
                         <span>+</span>
-                        <b>g</b>{field("g")}
+                        {field("g")}
                         <span>·sin(</span>
-                        <b>ω</b>{field("omega")}
+                        {field("omega")}
                         <span>·t +</span>
-                        <b>φ</b>{field("phi")}
+                        {field("phi")}
                         <span>)</span>
                       </> : <>
                         <span>+</span>
-                        <b>Δ</b>{field("delta")}
+                        {field("delta")}
                         <span>·H(t −</span>
-                        <b>t₀</b>{field("t0", "0.05")}
+                        {field("t0", "0.05")}
                         <span>)</span>
                       </>}
                     </div>
@@ -563,12 +587,10 @@ export default function App() {
                   {disturbance.kind === "threshold" ? (
                     <div className="disturbance-formula threshold-row">
                       <span>z<sub>{i + 1}</sub> = clip((q<sub>{i + 1}</sub> −</span>
-                      <b>{disturbance.lowLabel}</b>
                       <ThresholdField value={state.z[i].low} title={`${disturbance.lowLabel} для z${i + 1}`} onChange={(value) => setArrayItem("z", i, "low", value)} />
                       <span>) / (</span>
-                      <b>{disturbance.critLabel}</b>
                       <ThresholdField value={state.z[i].crit} title={`${disturbance.critLabel} для z${i + 1}`} onChange={(value) => setArrayItem("z", i, "crit", value)} />
-                      <span>− {disturbance.lowLabel}), 0, 1)</span>
+                      <span>− {Number.isFinite(Number(state.z[i].low)) && state.z[i].low !== null ? state.z[i].low : disturbance.lowLabel}), 0, 1)</span>
                     </div>
                   ) : (
                     <div className="disturbance-formula">
@@ -578,7 +600,7 @@ export default function App() {
                   {disturbance.kind === "threshold" && !Number.isFinite(Number(state.z[i].low)) && (
                     <div className="disturbance-warn">
                       Пороговые значения {disturbance.lowLabel} и {disturbance.critLabel} не заданы — z<sub>{i + 1}</sub> = 0.
-                      Программа не подставляет их автоматически.
+                      Нажмите «Заполнить случайными значениями», чтобы подставить случайные пороги.
                     </div>
                   )}
                 </div>;
@@ -596,11 +618,18 @@ export default function App() {
               <div className="function-hint">f<sub>k</sub>(u) = a<sub>k</sub>·u³ + b<sub>k</sub>·u² + c<sub>k</sub>·u + d<sub>k</sub>, u ∈ [0; 1]. Требования калибровки: f<sub>k</sub>(u) ≥ 0 и f′<sub>k</sub>(u) ≥ 0 на [0; 1].</div>
               <div className="function-list">{state.functions.map((params, i) => {
                 const check = checkFunction(params);
+                // f_{3n-2} — от x_n, f_{3n-1} — от S_n⁺, f_{3n} — от S_n⁻ (n — номер показателя).
+                const n = Math.floor(i / 3) + 1;
+                const arg = [
+                  <>x<sub>{n}</sub></>,
+                  <>S<sub>{n}</sub><sup>+</sup></>,
+                  <>S<sub>{n}</sub><sup>−</sup></>,
+                ][i % 3];
                 return <div className="function-row" key={i}>
-                  <b>f<sub>{i + 1}</sub>(x) =</b>
+                  <b>f<sub>{i + 1}</sub>({arg}) =</b>
                   {(["a", "b", "c", "d"]).map((field, index) => <React.Fragment key={field}>
-                    <label className="coefficient-field"><span>{field}<sub>{i + 1}</sub></span><NumberField title={`${field}${i + 1}`} value={params[field]} step="0.01" onChange={(value) => setArrayItem("functions", i, field, value)} /></label>
-                    {index < 3 && <span className="poly-term">{["x³ +", "x² +", "x +"][index]}</span>}
+                    <label className="coefficient-field"><NumberField title={`${field}${i + 1}`} value={params[field]} step="0.01" onChange={(value) => setArrayItem("functions", i, field, value)} /></label>
+                    {index < 3 && <span className="poly-term">{index < 2 && i % 3 !== 0 ? <>({arg})</> : arg}{["³", "²", ""][index]} +</span>}
                   </React.Fragment>)}
                   <span className={`function-check ${check.nonNegative && check.nonDecreasing ? "ok" : "warn"}`} title={`Неотрицательность: ${check.nonNegative ? "да" : "нет"}; неубывание: ${check.nonDecreasing ? "да" : "нет"}`}>
                     {check.nonNegative && check.nonDecreasing ? "✓" : "!"}
@@ -665,7 +694,7 @@ export default function App() {
           <b>Параметры интегрирования</b>
           <label>Конечное время t <NumberField value={state.duration} min="0.02" step="0.1" onChange={(value) => setValue("duration", Math.max(0.02, value))} /></label>
           <label>Шаг h <NumberField value={state.step} min="0.001" max="0.1" step="0.005" onChange={(value) => setValue("step", clamp(value, 0.001, 0.1))} /></label>
-          <button onClick={() => { setState(DEFAULT_STATE); setRows(null); }}>Сбросить</button>
+          <button onClick={() => { setState(withRandomThresholds(DEFAULT_STATE)); setRows(null); }}>Сбросить</button>
         </section>
       </>}
 
