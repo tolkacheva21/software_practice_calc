@@ -2,336 +2,276 @@
 import {
   MODEL,
   DEPENDENCY_TABLE,
-  MATRIX_A,
   MATRIX_CHECKS,
   MATRIX_COLUMNS,
-  matrixToCsv,
   verifyMatrix,
-} from "./modelData";
+  MATRIX_A,
+} from "./modelData.js";
 import {
   DEFAULT_STATE,
-  DEMO_X0,
   SCENARIOS,
   calculate,
   checkFunction,
-  evaluateFit,
   initialX,
-  sensitivity,
-  signCheck,
   validateState,
-} from "./model";
+} from "./model.js";
 import "./styles.css";
 
-const fmt = (value) => Number(value ?? 0).toFixed(3).replace(".", ",");
-const fmt4 = (value) => Number(value ?? 0).toFixed(4).replace(".", ",");
-const clamp = (value, min, max) => Math.min(max, Math.max(min, Number.isFinite(value) ? value : 0));
+const fmt = (v) => Number(v ?? 0).toFixed(3).replace(".", ",");
+const clamp = (v, min = 0, max = 1) =>
+  Math.min(
+    max,
+    Math.max( min, Number.isFinite(Number(v)) ? Number(v) : 0)
+  );
+const rand = (a, b) => Number((a + Math.random() * (b - a)).toFixed(2));
 
-function NumberField({ value, onChange, step = "0.01", min, max, title }) {
+function NumberField({
+  value,
+  onChange,
+  step = "0.01",
+  min,
+  max,
+  label,
+}) {
   return (
     <input
-      aria-label={title}
-      title={title}
+      aria-label={label}
+      title={label}
       type="number"
-      value={value}
+      value={value ?? ""}
       step={step}
       min={min}
       max={max}
-      onChange={(event) => onChange(Number(event.target.value))}
+      onChange={(e) =>
+        onChange(e.target.value === "" ? 0 : Number(e.target.value))
+      }
     />
   );
 }
 
-// Поле порога: пока значение не задано пользователем, поле пустое.
-function ThresholdField({ value, onChange, title }) {
-  const isSet = value !== null && value !== undefined && value !== "";
-
+function ThresholdField({ value, onChange, label }) {
   return (
     <input
-      aria-label={title}
-      title={title}
+      aria-label={label}
+      title={label}
       type="number"
       step="1"
       placeholder="задать"
-      className={isSet ? "" : "threshold-empty"}
-      value={isSet ? value : ""}
-      onChange={(event) => {
-        const raw = event.target.value;
-        onChange(raw === "" ? null : Number(raw));
-      }}
+      value={value ?? ""}
+      onChange={(e) =>
+        onChange(e.target.value === "" ? null : Number(e.target.value))
+      }
     />
   );
 }
 
-// Случайные пороговые значения для возмущений-порогов (z₃ — задержка, мс; z₄ — число операций).
-const THRESHOLD_RANGES = {
-  3: { low: [20, 80], span: [60, 200] },
-  4: { low: [2, 8], span: [5, 15] },
-};
-const randomInt = (min, max) => Math.round(min + Math.random() * (max - min));
-
-function randomThreshold(id) {
-  const range = THRESHOLD_RANGES[id] ?? { low: [0, 20], span: [10, 50] };
-  const low = randomInt(...range.low);
-  return { low, crit: low + randomInt(...range.span) };
-}
-
-function withRandomThresholds(state) {
-  return {
-    ...state,
-    z: state.z.map((item, i) => {
-      const disturbance = MODEL.disturbances[i];
-      return disturbance?.kind === "threshold" ? { ...item, ...randomThreshold(disturbance.id) } : item;
-    }),
-  };
-}
-
-const PALETTE = [
-  "#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e",
-  "#17becf", "#8c564b", "#e377c2", "#7f7f7f",
+const COLORS = [
+  "#247ba0",
+  "#d1495b",
+  "#3b8c68",
+  "#8064a2",
+  "#e08e35",
+  "#2696a6",
+  "#9c6b55",
+  "#c45b9a",
+  "#65717c",
 ];
-const DASHES = [undefined, "6 3", "9 3 2 3", "2 3"];
 
 function LineChart({ rows }) {
-  const [mode, setMode] = useState("unit");
-
-  const W = 1000;
+  const W = 1050;
   const H = 500;
-  const L = 62;
-  const R = 64;
-  const T = 20;
+  const L = 58;
+  const R = 75;
+  const T = 22;
   const B = 52;
 
-  const shape = (values) =>
-    mode === "delta" ? values.map((value) => value - values[0]) : values;
-
-  const series = MODEL.indicators.map((item, i) => ({
-    name: `x${item.id}`,
-    values: shape(rows.map((row) => row.x[i])),
-    color: PALETTE[i % PALETTE.length],
-    dash: DASHES[Math.floor(i / PALETTE.length) % DASHES.length],
-    width: 1.1,
-  }));
-
-  let ymin = 0;
-  let ymax = 1;
-
-  if (mode === "delta") {
-    const all = series.flatMap((item) => item.values);
-    const dataMin = Math.min(...all);
-    const dataMax = Math.max(...all);
-    const pad = Math.max((dataMax - dataMin) * 0.1, 0.00001);
-    ymin = dataMin - pad;
-    ymax = dataMax + pad;
-  }
-
-  const digits = mode === "delta" ? 4 : 1;
-  const lastT = Math.max(rows.at(-1).t, 1e-9);
+  const lastT = Math.max(rows.at(-1)?.t ?? 1, 1e-9);
 
   const xx = (t) => L + (t / lastT) * (W - L - R);
-  const yy = (value) => T + ((ymax - value) / (ymax - ymin)) * (H - T - B);
+  const yy = (v) => T + (1 - clamp(v)) * (H - T - B);
 
-  const yTicks = Array.from({ length: 11 }, (_, i) => ymin + ((ymax - ymin) * i) / 10);
-  const xTicks = Array.from({ length: 11 }, (_, i) => i / 10);
+  const smoothPath = (values) => {
+    const pts = values.map((v, i) => [xx(rows[i].t), yy(v)]);
 
-  // Подписи на концах линий: сортируем по высоте и раздвигаем, чтобы не накладывались
-  const LABEL_GAP = 11;
-  const labelTop = T + 6;
-  const labelBottom = H - B - 6;
-  const order = series
-    .map((item, i) => ({ i, y: yy(item.values.at(-1)) }))
-    .sort((a, b) => a.y - b.y);
-  const blocks = [];
-  order.forEach((item, k) => {
-    blocks.push({ sum: item.y - k * LABEL_GAP, count: 1 });
-    while (blocks.length > 1) {
-      const last = blocks[blocks.length - 1];
-      const prev = blocks[blocks.length - 2];
-      if (prev.sum / prev.count <= last.sum / last.count) break;
-      blocks.splice(blocks.length - 2, 2, {
-        sum: prev.sum + last.sum,
-        count: prev.count + last.count,
-      });
+    if (pts.length < 2) return "";
+
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+
+      const c1 = [
+        p1[0] + (p2[0] - p0[0]) / 6,
+        p1[1] + (p2[1] - p0[1]) / 6,
+      ];
+
+      const c2 = [
+        p2[0] - (p3[0] - p1[0]) / 6,
+        p2[1] - (p3[1] - p1[1]) / 6,
+      ];
+
+      d += ` C ${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${p2[0]} ${p2[1]}`;
     }
-  });
-  let placed = blocks.flatMap((block) =>
-    Array.from({ length: block.count }, () => block.sum / block.count)
-  ).map((value, k) => value + k * LABEL_GAP);
-  const shift = Math.max(
-    labelTop - placed[0],
-    Math.min(0, labelBottom - placed[placed.length - 1])
-  );
-  placed = placed.map((value) => value + shift);
-  const labelY = {};
-  order.forEach((item, k) => {
-    labelY[item.i] = placed[k];
-  });
 
-  const pathOf = (item) =>
-    item.values
-      .map((value, i) => `${i === 0 ? "M" : "L"} ${xx(rows[i].t).toFixed(2)} ${yy(value).toFixed(2)}`)
-      .join(" ");
+    return d;
+  };
 
   return (
-    <>
-      <div className="chart-mode">
-        <label>
-          Масштаб оси Y
-          <select value={mode} onChange={(event) => setMode(event.target.value)}>
-            <option value="unit">Диапазон 0–1</option>
-            <option value="delta">Отклонение от t = 0</option>
-          </select>
-        </label>
-      </div>
+    <div className="chart-scroll">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="line-chart"
+        role="img"
+        aria-label="Динамика 27 показателей"
+      >
+        {Array.from({ length: 11 }, (_, i) => {
+          const v = i / 10;
+          const y = yy(v);
 
-      <div className="chart-scroll">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="line-chart"
-          role="img"
-          aria-label="График изменения показателей во времени"
-        >
-          {yTicks.map((value, i) => (
-            <g key={`y${i}`}>
-              <line x1={L} x2={W - R} y1={yy(value)} y2={yy(value)} stroke="#ececec" strokeWidth="0.6" />
-              <line x1={L - 4} x2={L} y1={yy(value)} y2={yy(value)} stroke="#555" strokeWidth="0.8" />
-              <text x={L - 8} y={yy(value) + 3.5} textAnchor="end">
-                {value.toFixed(digits)}
-              </text>
-            </g>
-          ))}
-
-          {xTicks.map((fraction, i) => (
-            <g key={`x${i}`}>
-              <line x1={xx(lastT * fraction)} x2={xx(lastT * fraction)} y1={H - B} y2={H - B + 4} stroke="#555" strokeWidth="0.8" />
-              <text x={xx(lastT * fraction)} y={H - B + 17} textAnchor="middle">
-                {fraction.toFixed(1)}
-              </text>
-            </g>
-          ))}
-
-          <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#555" strokeWidth="0.9" />
-          <line x1={L} x2={L} y1={T} y2={H - B} stroke="#555" strokeWidth="0.9" />
-          <line x1={W - R} x2={W - R} y1={T} y2={H - B} stroke="#555" strokeWidth="0.9" />
-          <line x1={L} x2={W - R} y1={T} y2={T} stroke="#555" strokeWidth="0.9" />
-
-          <text x={(L + W - R) / 2} y={H - 10} textAnchor="middle" className="axis-title">
-            Нормированное время t / T (T = {lastT.toFixed(2)})
-          </text>
-          <text
-            transform={`translate(14 ${(T + H - B) / 2}) rotate(-90)`}
-            textAnchor="middle"
-            className="axis-title"
-          >
-            {mode === "delta" ? "Отклонение показателя от t = 0" : "Значение показателя"}
-          </text>
-
-          <defs>
-            <clipPath id="plot-area">
-              <rect x={L} y={T} width={W - R - L} height={H - B - T} />
-            </clipPath>
-          </defs>
-
-          <g clipPath="url(#plot-area)">
-            {series.map((item) => (
-              <path
-                key={item.name}
-                d={pathOf(item)}
-                fill="none"
-                stroke={item.color}
-                strokeWidth={item.width}
-                strokeDasharray={item.dash}
-                strokeLinejoin="round"
+          return (
+            <g key={i}>
+              <line
+                x1={L}
+                x2={W - R}
+                y1={y}
+                y2={y}
+                stroke="#e4e9ed"
               />
-            ))}
-          </g>
+              <text x={L - 10} y={y + 4} textAnchor="end">
+                {v.toFixed(1)}
+              </text>
+            </g>
+          );
+        })}
 
-          {series.map((item, i) => {
-            const yEnd = yy(item.values.at(-1));
-            const y = labelY[i];
-            return (
-              <g key={item.name}>
-                <polyline
-                  points={`${W - R},${yEnd} ${W - R + 8},${y} ${W - R + 14},${y}`}
-                  fill="none"
-                  stroke={item.color}
-                  strokeWidth="0.7"
-                />
-                <text x={W - R + 17} y={y + 3} style={{ fill: item.color }} className="curve-label">
-                  {item.name}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </>
+        {Array.from({ length: 11 }, (_, i) => {
+          const x = xx((lastT * i) / 10);
+
+          return (
+            <g key={i}>
+              <line
+                x1={x}
+                x2={x}
+                y1={T}
+                y2={H - B}
+                stroke="#f0f2f4"
+              />
+              <text x={x} y={H - B + 20} textAnchor="middle">
+                {(i / 10).toFixed(1)}
+              </text>
+            </g>
+          );
+        })}
+
+        <line
+          x1={L}
+          x2={W - R}
+          y1={H - B}
+          y2={H - B}
+          stroke="#52616b"
+        />
+        <line
+          x1={L}
+          x2={L}
+          y1={T}
+          y2={H - B}
+          stroke="#52616b"
+        />
+
+        <text x={(L + W - R) / 2} y={H - 10} textAnchor="middle">
+          Время t (T = {fmt(lastT)})
+        </text>
+
+        <text
+          transform={`translate(15 ${(T + H - B) / 2}) rotate(-90)`}
+          textAnchor="middle"
+        >
+          Значение показателя
+        </text>
+
+        <defs>
+          <clipPath id="plot">
+            <rect
+              x={L}
+              y={T}
+              width={W - L - R}
+              height={H - T - B}
+            />
+          </clipPath>
+        </defs>
+
+        <g clipPath="url(#plot)">
+          {MODEL.indicators.map((item, i) => (
+            <path
+              key={item.id}
+              d={smoothPath(rows.map((r) => r.x[i]))}
+              fill="none"
+              stroke={COLORS[i % COLORS.length]}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+          ))}
+        </g>
+      </svg>
+    </div>
   );
 }
 
 function RadarChart({ row, initialRow }) {
-  const size = 280;
-  const cx = 140;
-  const cy = 137;
-  const radius = 92;
+  const cx = 150;
+  const cy = 140;
+  const r = 96;
   const count = 27;
 
-  // Усиление визуального отображения изменений.
-  // На реальные расчётные значения не влияет.
-  const VISUAL_GAIN = 8;
+  const point = (i, v) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / count;
+    const rr = r * clamp(v);
 
-  const point = (i, value) => {
-    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / count;
-    const r = radius * clamp(value, 0, 1);
     return [
-      cx + r * Math.cos(angle),
-      cy + r * Math.sin(angle),
+      cx + rr * Math.cos(a),
+      cy + rr * Math.sin(a),
     ];
   };
 
-  const polygonPoints = (values) =>
-    values.map((value, i) => point(i, value).join(",")).join(" ");
-
-  const visualValues = row.x.map((value, i) => {
-    const initial = initialRow.x[i];
-    const difference = value - initial;
-    return clamp(initial + difference * VISUAL_GAIN, 0, 1);
-  });
-
-  const changedCount = row.x.filter(
-    (value, i) => Math.abs(value - initialRow.x[i]) > 0.000001
-  ).length;
-
-  const maxDifference = Math.max(
-    ...row.x.map((value, i) => Math.abs(value - initialRow.x[i]))
-  );
+  const polygon = (values) =>
+    values.map((v, i) => point(i, v).join(",")).join(" ");
 
   return (
     <div className="radar-card">
-      <div className="radar-title">t = {fmt(row.t)}</div>
+      <b className="radar-title">t = {fmt(row.t)}</b>
 
-      <svg
-        viewBox={`0 0 ${size} ${size}`}
-        className="radar"
-        aria-label={`Лепестковая диаграмма в момент времени ${row.t}`}
-      >
-        {[0.25, 0.5, 0.75, 1].map((level) => (
+      <svg viewBox="0 0 300 290" className="radar">
+        {[0.25, 0.5, 0.75, 1].map((v) => (
           <polygon
-            key={level}
-            points={Array.from({ length: count }, (_, i) => point(i, level).join(",")).join(" ")}
+            key={v}
+            points={polygon(Array(27).fill(v))}
             fill="none"
-            stroke="#d9dee4"
-            strokeWidth="0.8"
+            stroke="#d9e0e6"
           />
         ))}
 
-        {Array.from({ length: count }, (_, i) => {
+        {Array.from({ length: 27 }, (_, i) => {
           const [x, y] = point(i, 1);
-          const [tx, ty] = point(i, 1.14);
+          const [tx, ty] = point(i, 1.12);
 
           return (
             <g key={i}>
-              <line x1={cx} y1={cy} x2={x} y2={y} stroke="#e2e6eb" strokeWidth="0.7" />
-              <text x={tx} y={ty} textAnchor="middle" dominantBaseline="middle" className="radar-label">
+              <line
+                x1={cx}
+                y1={cy}
+                x2={x}
+                y2={y}
+                stroke="#e6eaee"
+              />
+              <text
+                x={tx}
+                y={ty}
+                textAnchor="middle"
+                className="radar-label"
+              >
                 {i + 1}
               </text>
             </g>
@@ -339,142 +279,124 @@ function RadarChart({ row, initialRow }) {
         })}
 
         <polygon
-          points={polygonPoints(initialRow.x)}
+          points={polygon(initialRow.x)}
           fill="#e33434"
-          fillOpacity="0.06"
+          fillOpacity="0.08"
           stroke="#e33434"
-          strokeWidth="3"
-          strokeLinejoin="round"
+          strokeWidth="2.5"
         />
 
         <polygon
-          points={polygonPoints(visualValues)}
+          points={polygon(row.x)}
           fill="#527fd0"
-          fillOpacity="0.38"
+          fillOpacity="0.35"
           stroke="#174db5"
-          strokeWidth="2.8"
-          strokeLinejoin="round"
+          strokeWidth="2.5"
         />
-
-        {visualValues.map((value, i) => {
-          const [x, y] = point(i, value);
-          return (
-            <circle
-              key={i}
-              cx={x}
-              cy={y}
-              r="2.2"
-              fill="#174db5"
-              stroke="white"
-              strokeWidth="0.7"
-            />
-          );
-        })}
       </svg>
 
-      <div className="radar-caption">x₁–x₂₇ · нормированные значения</div>
-
-      <div className="radar-difference">
-        <span>Изменилось показателей: <b>{changedCount}</b></span>
-        <span>Максимальное Δ: <b>{fmt(maxDifference)}</b></span>
-      </div>
+      <small>Красный — начальные значения; синий — текущие</small>
     </div>
   );
 }
 
 export default function App() {
-  const [state, setState] = useState(() => withRandomThresholds(DEFAULT_STATE));
+  const [state, setState] = useState(() =>
+    structuredClone(DEFAULT_STATE)
+  );
+
   const [tab, setTab] = useState("input");
   const [rows, setRows] = useState(null);
-  const [equationDetails, setEquationDetails] = useState([]);
+  const [equations, setEquations] = useState([]);
   const [showFunctions, setShowFunctions] = useState(true);
-  const [showFit, setShowFit] = useState(false);
 
-  const setValue = (key, value) => setState((previous) => ({ ...previous, [key]: value }));
-
-  const setArrayItem = (key, index, field, value) => setState((previous) => ({
-    ...previous,
-    [key]: previous[key].map((item, i) => {
-      if (i !== index) return item;
-      return field ? { ...item, [field]: value } : value;
-    }),
-  }));
-
-  const setMatrixItem = (key, row, column, value) => setState((previous) => ({
-    ...previous,
-    [key]: previous[key].map((line, i) =>
-      i === row ? line.map((item, j) => (j === column ? value : item)) : line
-    ),
-  }));
-
-  const startX = useMemo(() => initialX(state), [state]);
-  const warnings = useMemo(() => validateState(state), [state]);
-  const matrixCheck = useMemo(() => verifyMatrix(MATRIX_A), []);
-
-  const fit = useMemo(
-    () => (rows ? evaluateFit(rows, state.observed, state.observedTarget) : null),
-    [rows, state.observed, state.observedTarget]
+  const warnings = useMemo(
+    () => validateState(state),
+    [state]
   );
 
-  const sens = useMemo(
-    () => (showFit ? sensitivity(state, state.sensDelta) : null),
-    [showFit, state]
+  const matrixCheck = useMemo(
+    () => verifyMatrix(MATRIX_A),
+    []
   );
 
-  const signs = useMemo(
-    () => (showFit ? signCheck(state) : null),
-    [showFit, state]
+  const startX = useMemo(
+    () => initialX(state),
+    [state]
   );
 
-  const downloadMatrix = () => {
-    const blob = new Blob([matrixToCsv(MATRIX_A)], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+  const setTop = (key, value) => {
+    setState((s) => ({ ...s, [key]: value }));
+  };
 
-    link.href = url;
-    link.download = "matrix_A.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+  const setItem = (key, index, field, value) => {
+    setState((s) => ({
+      ...s,
+      [key]: s[key].map((item, i) =>
+        i !== index
+          ? item
+          : field
+            ? { ...item, [field]: value }
+            : value
+      ),
+    }));
   };
 
   const randomize = () => {
-    setState((previous) => ({
-      ...previous,
-      q: previous.q.map(() => Number((10 + Math.random() * 90).toFixed(2))),
-      x0: previous.x0.map(() => Number((0.1 + Math.random() * 0.9).toFixed(2))),
-      z: previous.z.map((item, i) => ({
-        ...item,
-        ...(MODEL.disturbances[i].kind === "threshold" ? randomThreshold(MODEL.disturbances[i].id) : {}),
-        m: Number((5 + Math.random() * 40).toFixed(2)),
-        b: Number((Math.random() * 5).toFixed(2)),
-        g: Number((Math.random() * 15).toFixed(2)),
-        delta: Number((5 + Math.random() * 30).toFixed(2)),
+    setState((s) => ({
+      ...s,
+      x0: s.x0.map(() => rand(0.2, 0.9)),
+      alpha: s.alpha.map(() => rand(0.5, 1.5)),
+      beta: s.beta.map(() => rand(0.5, 1.5)),
+
+      functions: s.functions.map(() => ({
+        a: rand(0.08, 0.25),
+        b: rand(-0.15, -0.02),
+        c: rand(0.6, 1.1),
       })),
-      functions: previous.functions.map(() => ({
-        a: Number((0.1 + Math.random() * 0.2).toFixed(2)),
-        b: Number((-0.2 + Math.random() * 0.2).toFixed(2)),
-        c: Number((0.5 + Math.random() * 0.6).toFixed(2)),
-        d: Number((Math.random() * 0.1).toFixed(2)),
+
+      z: s.z.map((v, i) => ({
+        ...v,
+        m: rand(5, 40),
+        b: rand(0, 5),
+        g: rand(1, 15),
+        delta: rand(5, 30),
+        low:
+          MODEL.disturbances[i].kind === "threshold"
+            ? rand(10, 50)
+            : v.low,
+        crit:
+          MODEL.disturbances[i].kind === "threshold"
+            ? rand(80, 180)
+            : v.crit,
       })),
     }));
+
     setRows(null);
     setTab("input");
   };
 
   const run = () => {
     const result = calculate(state);
+
     setRows(result.rows);
-    setEquationDetails(result.equations);
+    setEquations(result.equations);
     setTab("result");
   };
 
   const radarRows = useMemo(() => {
     if (!rows) return [];
+
     return Array.from({ length: 6 }, (_, i) => {
-      const target = (rows.at(-1).t * i) / 5;
-      return rows.reduce((best, row) => Math.abs(row.t - target) < Math.abs(best.t - target) ? row : best, rows[0]);
+      const t = (rows.at(-1).t * i) / 5;
+
+      return rows.reduce(
+        (best, row) =>
+          Math.abs(row.t - t) < Math.abs(best.t - t)
+            ? row
+            : best,
+        rows[0]
+      );
     });
   }, [rows]);
 
@@ -482,461 +404,524 @@ export default function App() {
     <main className="app">
       <header className="topbar">
         <div className="topbar-main">
-          <div className="eyebrow">МАТЕМАТИЧЕСКАЯ МОДЕЛЬ · 27 ПОКАЗАТЕЛЕЙ</div>
+          <div className="eyebrow">
+            МАТЕМАТИЧЕСКАЯ МОДЕЛЬ · 27 ПОКАЗАТЕЛЕЙ
+          </div>
+
           <h1>Оценка практичности программного обеспечения</h1>
-          <p>Практичность ПО — способность программного продукта быть понятным, удобным, легко изучаемым и привлекательным для пользователя при применении в заданных условиях.</p>
+
+          <p>
+            Практичность ПО — способность программного продукта быть
+            понятным, удобным, легко изучаемым и привлекательным для
+            пользователя при применении в заданных условиях.
+          </p>
+
           <div className="model-description">
-            <b>Структура модели:</b> 27 динамических характеристик x₁–x₂₇ (промежуточных компонентов X₁–X₄ нет), 5 внешних неблагоприятных возмущений z₁–z₅, 81 кубическая вспомогательная функция f₁–f₈₁ со своими коэффициентами и знаковая матрица связей A размером 27 × 32. Итоговая оценка P рассчитывается как среднее 27 показателей либо как взвешенная сумма Σwᵢxᵢ. Динамика рассчитывается методом Рунге — Кутты 4-го порядка.
+            <b>Структура модели:</b> 27 динамических показателей
+            x₁–x₂₇, 5 внешних возмущений z₁–z₅, 81 вспомогательная
+            кубическая функция f₁–f₈₁ и знаковая матрица A размером
+            27 × 32. Итоговый показатель P — среднее значение 27
+            показателей. Динамика рассчитывается методом Рунге —
+            Кутты 4-го порядка.
           </div>
         </div>
-        <div className="top-stats"><span><b>27</b> показателей</span><span><b>5</b> возмущений</span></div>
+
+        <div className="top-stats">
+          <span><b>27</b> показателей</span>
+          <span><b>5</b> возмущений</span>
+        </div>
       </header>
 
       <nav className="tabs">
-        <button className={tab === "input" ? "active" : ""} onClick={() => setTab("input")}>Исходные данные</button>
-        <button className={tab === "dependencies" ? "active" : ""} onClick={() => setTab("dependencies")}>Зависимость признаков</button>
-        <button disabled={!rows} className={tab === "result" ? "active" : ""} onClick={() => setTab("result")}>Полученный результат</button>
-        <button disabled={!rows} className={tab === "equations" ? "active" : ""} onClick={() => setTab("equations")}>Уравнения модели</button>
+        <button
+          className={tab === "input" ? "active" : ""}
+          onClick={() => setTab("input")}
+        >
+          Исходные данные
+        </button>
+
+        <button
+          className={tab === "dependencies" ? "active" : ""}
+          onClick={() => setTab("dependencies")}
+        >
+          Зависимость признаков
+        </button>
+
+        <button
+          disabled={!rows}
+          className={tab === "result" ? "active" : ""}
+          onClick={() => setTab("result")}
+        >
+          Полученный результат
+        </button>
+
+        <button
+          disabled={!rows}
+          className={tab === "equations" ? "active" : ""}
+          onClick={() => setTab("equations")}
+        >
+          Уравнения модели
+        </button>
       </nav>
 
-      {tab === "input" && <>
-        <div className="input-grid">
-          <section className="data-panel indicators-panel">
-            <div className="panel-heading blue"><h2>Исследуемые показатели</h2></div>
-            <div className="x0-mode">
-              <span>Начальные условия xᵢ(0):</span>
-              <label><input type="radio" name="x0" checked={state.x0Mode === "normalized"} onChange={() => setValue("x0Mode", "normalized")} /> из нормировки Qᵢ</label>
-              <label><input type="radio" name="x0" checked={state.x0Mode === "manual"} onChange={() => setValue("x0Mode", "manual")} /> задать напрямую</label>
-            </div>
-            {state.x0Mode === "normalized" && (
-              <div className="x0-note">
-                xᵢ(0) вычисляются по разделу 1.2 из Qᵢ, Qᵢ,min, Qᵢ,max. Демонстрационное значение по умолчанию — {fmt(DEMO_X0)} (условное, данных нет).
+      {tab === "input" && (
+        <>
+          <div className="input-grid">
+            <section className="data-panel indicators-panel">
+              <div className="panel-heading blue">
+                <h2>Исследуемые показатели</h2>
               </div>
-            )}
-            <div className="indicator-table-wrap">
-              <table className="indicator-table">
-                <thead><tr><th>Название параметра</th><th>Q<sub>i</sub></th><th>Q<sub>i,min</sub></th><th>Q<sub>i,max</sub></th><th>Обратная</th><th>x<sub>i</sub>(0)</th><th>α<sub>i</sub></th><th>β<sub>i</sub></th></tr></thead>
-                <tbody>{MODEL.indicators.map((item, i) => <tr key={item.id}>
-                  <td><b>x{item.id}</b><span>{item.name}</span></td>
-                  <td><NumberField title={`Значение Q${item.id}`} value={state.q[i]} step="0.1" onChange={(value) => setArrayItem("q", i, null, value)} /></td>
-                  <td><NumberField title={`Q${item.id},min`} value={state.min[i]} step="0.1" onChange={(value) => setArrayItem("min", i, null, value)} /></td>
-                  <td><NumberField title={`Q${item.id},max`} value={state.max[i]} step="0.1" onChange={(value) => setArrayItem("max", i, null, value)} /></td>
-                  <td><input type="checkbox" aria-label={`Обратная нормировка x${item.id}`} checked={Boolean(state.reverse[i])} onChange={(event) => setArrayItem("reverse", i, null, event.target.checked)} /></td>
-                  <td>{state.x0Mode === "manual"
-                    ? <NumberField title={`x${item.id}(0)`} value={state.x0[i]} min="0" max="1" step="0.05" onChange={(value) => setArrayItem("x0", i, null, clamp(value, 0, 1))} />
-                    : <span className="norm-value">{fmt(startX[i])}</span>}</td>
-                  <td><NumberField title={`α${item.id}`} value={state.alpha[i]} step="0.05" onChange={(value) => setArrayItem("alpha", i, null, value)} /></td>
-                  <td><NumberField title={`β${item.id}`} value={state.beta[i]} step="0.05" onChange={(value) => setArrayItem("beta", i, null, value)} /></td>
-                </tr>)}</tbody>
-              </table>
-            </div>
-            <div className="x0-foot">
-              {state.x0Mode === "manual"
-                ? <>Значения xᵢ(0) ограничены отрезком [0; 1].</>
-                : <>Нормированное значение xᵢ = clip((Qᵢ − Qᵢ,min)/(Qᵢ,max − Qᵢ,min), 0, 1){state.reverse.some(Boolean) ? ", для отмеченных — обратная нормировка" : ""}.</>}
-            </div>
-          </section>
 
-          <section className="data-panel disturbance-panel">
-            <div className="panel-heading blue"><h2>Возмущения</h2></div>
-            <div className="disturbance-list">
-              {MODEL.disturbances.map((disturbance, i) => {
-                const field = (name, step = "0.1") => <NumberField title={`${name}${i + 1}`} value={state.z[i][name]} step={step} onChange={(value) => setArrayItem("z", i, name, value)} />;
-                return <div className="disturbance" key={disturbance.id}>
-                  <div className="disturbance-name"><b>z<sub>{i + 1}</sub>(t)</b><span>{disturbance.name}</span></div>
-                  <label className="shape-select">
-                    Сценарий
-                    <select value={state.z[i].shape ?? "sine"} onChange={(event) => setArrayItem("z", i, "shape", event.target.value)}>
-                      {Object.entries(SCENARIOS).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
-                    </select>
-                  </label>
-                  {(state.z[i].shape ?? "sine") === "series" ? (
-                    <label className="series-field">
-                      Измерения q(t), формат «t:q; t:q»
-                      <input
-                        type="text"
-                        aria-label={`Временной ряд q${i + 1}`}
-                        value={state.z[i].series ?? ""}
-                        onChange={(event) => setArrayItem("z", i, "series", event.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <div className="disturbance-formula">
-                      <span>q<sub>{i + 1}</sub>(t) =</span>
-                      {field("m")}
-                      <span>+</span>
-                      {field("b")}
-                      <span>·t</span>
-                      {(state.z[i].shape ?? "sine") === "sine" ? <>
-                        <span>+</span>
-                        {field("g")}
-                        <span>·sin(</span>
-                        {field("omega")}
-                        <span>·t +</span>
-                        {field("phi")}
-                        <span>)</span>
-                      </> : <>
-                        <span>+</span>
-                        {field("delta")}
-                        <span>·H(t −</span>
-                        {field("t0", "0.05")}
-                        <span>)</span>
-                      </>}
+              <div className="indicator-table-wrap">
+                <table className="indicator-table">
+                  <thead>
+                    <tr>
+                      <th>Показатель</th>
+                      <th>xᵢ(0)</th>
+                      <th>αᵢ</th>
+                      <th>βᵢ</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {MODEL.indicators.map((item, i) => (
+                      <tr key={item.id}>
+                        <td>
+                          <b>x{item.id}</b>
+                          <span>{item.name}</span>
+                        </td>
+
+                        <td>
+                          <NumberField
+                            label={`x${item.id}(0)`}
+                            value={state.x0[i]}
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            onChange={(v) =>
+                              setItem("x0", i, null, clamp(v))
+                            }
+                          />
+                        </td>
+
+                        <td>
+                          <NumberField
+                            label={`alpha ${item.id}`}
+                            value={state.alpha[i]}
+                            onChange={(v) =>
+                              setItem("alpha", i, null, v)
+                            }
+                          />
+                        </td>
+
+                        <td>
+                          <NumberField
+                            label={`beta ${item.id}`}
+                            value={state.beta[i]}
+                            onChange={(v) =>
+                              setItem("beta", i, null, v)
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="panel-foot">
+                Начальные значения xᵢ(0) задаются непосредственно
+                в диапазоне [0; 1].
+              </div>
+            </section>
+
+            <section className="data-panel disturbance-panel">
+              <div className="panel-heading blue">
+                <h2>Внешние возмущения</h2>
+              </div>
+
+              <div className="disturbance-list">
+                {MODEL.disturbances.map((meta, i) => {
+                  const item = state.z[i];
+
+                  const field = (name, step = "0.1") => (
+                    <NumberField
+                      label={`${name} z${i + 1}`}
+                      value={item[name]}
+                      step={step}
+                      onChange={(v) =>
+                        setItem("z", i, name, v)
+                      }
+                    />
+                  );
+
+                  return (
+                    <div className="disturbance" key={meta.id}>
+                      <div className="disturbance-name">
+                        <b>z{i + 1}(t)</b>
+                        <span>{meta.name}</span>
+                      </div>
+
+                      <label className="shape-select">
+                        Сценарий
+                        <select
+                          value={item.shape}
+                          onChange={(e) =>
+                            setItem("z", i, "shape", e.target.value)
+                          }
+                        >
+                          {Object.entries(SCENARIOS).map(
+                            ([key, v]) => (
+                              <option key={key} value={key}>
+                                {v.label}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </label>
+
+                      {item.shape === "series" ? (
+                        <label className="series-field">
+                          Ряд t:q
+                          <input
+                            value={item.series}
+                            onChange={(e) =>
+                              setItem("z", i, "series", e.target.value)
+                            }
+                            placeholder="0:20; 0.5:30; 1:25"
+                          />
+                        </label>
+                      ) : (
+                        <div className="disturbance-formula">
+                          <span>m</span>
+                          {field("m")}
+                          <span>b</span>
+                          {field("b")}
+
+                          {item.shape === "sine" ? (
+                            <>
+                              <span>g</span>
+                              {field("g")}
+                              <span>ω</span>
+                              {field("omega")}
+                              <span>φ</span>
+                              {field("phi")}
+                            </>
+                          ) : (
+                            <>
+                              <span>Δ</span>
+                              {field("delta")}
+                              <span>t₀</span>
+                              {field("t0")}
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {meta.kind === "threshold" && (
+                        <div className="disturbance-formula threshold-row">
+                          <span>{meta.lowLabel}</span>
+                          <ThresholdField
+                            label={`Нижний порог z${i + 1}`}
+                            value={item.low}
+                            onChange={(v) =>
+                              setItem("z", i, "low", v)
+                            }
+                          />
+
+                          <span>{meta.critLabel}</span>
+                          <ThresholdField
+                            label={`Верхний порог z${i + 1}`}
+                            value={item.crit}
+                            onChange={(v) =>
+                              setItem("z", i, "crit", v)
+                            }
+                          />
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {disturbance.kind === "threshold" ? (
-                    <div className="disturbance-formula threshold-row">
-                      <span>z<sub>{i + 1}</sub> = clip((q<sub>{i + 1}</sub> −</span>
-                      <ThresholdField value={state.z[i].low} title={`${disturbance.lowLabel} для z${i + 1}`} onChange={(value) => setArrayItem("z", i, "low", value)} />
-                      <span>) / (</span>
-                      <ThresholdField value={state.z[i].crit} title={`${disturbance.critLabel} для z${i + 1}`} onChange={(value) => setArrayItem("z", i, "crit", value)} />
-                      <span>− {Number.isFinite(Number(state.z[i].low)) && state.z[i].low !== null ? state.z[i].low : disturbance.lowLabel}), 0, 1)</span>
-                    </div>
-                  ) : (
-                    <div className="disturbance-formula">
-                      <span>z<sub>{i + 1}</sub> = clip(q<sub>{i + 1}</sub> / 100, 0, 1)</span>
-                    </div>
-                  )}
-                  {disturbance.kind === "threshold" && !Number.isFinite(Number(state.z[i].low)) && (
-                    <div className="disturbance-warn">
-                      Пороговые значения {disturbance.lowLabel} и {disturbance.critLabel} не заданы — z<sub>{i + 1}</sub> = 0.
-                      Нажмите «Заполнить случайными значениями», чтобы подставить случайные пороги.
-                    </div>
-                  )}
-                </div>;
-              })}
-            </div>
-            <div className="disturbance-foot">
-              Возмущения z(t) вычисляются на каждой стадии интегрирования.
-              Для пороговых величин требуется {MODEL.disturbances.find((item) => item.kind === "threshold")?.critLabel ?? "Lкр"} &gt; {MODEL.disturbances.find((item) => item.kind === "threshold")?.lowLabel ?? "L₀"}.
-            </div>
+                  );
+                })}
+              </div>
+
+              <div className="panel-foot">
+                Возмущения рассчитываются на каждом шаге интегрирования
+                и влияют на связанные показатели.
+              </div>
+            </section>
+
+            <section className="data-panel functions-panel">
+              <div className="panel-heading blue function-heading">
+                <h2>Коэффициенты функций</h2>
+
+                <button
+                  onClick={() => setShowFunctions((v) => !v)}
+                >
+                  {showFunctions ? "Свернуть" : "Развернуть"}
+                </button>
+              </div>
+
+              {showFunctions && (
+                <>
+                  <div className="function-hint">
+                    fₖ(u) = aₖ·u³ + bₖ·u² + cₖ·u, u ∈ [0; 1].
+                  </div>
+
+                  <div className="function-list">
+                    {state.functions.map((p, i) => {
+                      const n = Math.floor(i / 3) + 1;
+
+                      const arg =
+                        i % 3 === 0
+                          ? `x${n}`
+                          : i % 3 === 1
+                            ? `S${n}+`
+                            : `S${n}−`;
+
+                      const check = checkFunction(p);
+
+                      return (
+                        <div className="function-row" key={i}>
+                          <b>f{i + 1}({arg})</b>
+
+                          {["a", "b", "c"].map((k) => (
+                            <label className="coefficient-field" key={k}>
+                              <span>{k}</span>
+                              <NumberField
+                                label={`${k}${i + 1}`}
+                                value={p[k]}
+                                step="0.01"
+                                onChange={(v) =>
+                                  setItem("functions", i, k, v)
+                                }
+                              />
+                            </label>
+                          ))}
+
+                          <span
+                            className={`function-check ${
+                              check.nonNegative &&
+                              check.nonDecreasing
+                                ? "ok"
+                                : "warn"
+                            }`}
+                            title="Проверка функции"
+                          >
+                            {check.nonNegative && check.nonDecreasing
+                              ? "✓"
+                              : "!"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
+
+          <section className="time-settings">
+            <b>Параметры моделирования</b>
+
+            <label>
+              Время моделирования T
+              <NumberField
+                label="Длительность"
+                value={state.duration}
+                min="0.02"
+                step="0.1"
+                onChange={(v) =>
+                  setTop("duration", Math.max(0.02, v))
+                }
+              />
+            </label>
+
+            <label>
+              Шаг интегрирования h
+              <NumberField
+                label="Шаг"
+                value={state.step}
+                min="0.001"
+                max="0.1"
+                step="0.001"
+                onChange={(v) =>
+                  setTop("step", clamp(v, 0.001, 0.1))
+                }
+              />
+            </label>
           </section>
 
-          <section className="data-panel functions-panel">
-            <div className="panel-heading blue function-heading"><h2>Коэффициенты функций</h2><button onClick={() => setShowFunctions(!showFunctions)}>{showFunctions ? "Свернуть" : "Развернуть"}</button></div>
-            {showFunctions && <>
-              <div className="function-hint">f<sub>k</sub>(u) = a<sub>k</sub>·u³ + b<sub>k</sub>·u² + c<sub>k</sub>·u + d<sub>k</sub>, u ∈ [0; 1]. Требования калибровки: f<sub>k</sub>(u) ≥ 0 и f′<sub>k</sub>(u) ≥ 0 на [0; 1].</div>
-              <div className="function-list">{state.functions.map((params, i) => {
-                const check = checkFunction(params);
-                // f_{3n-2} — от x_n, f_{3n-1} — от S_n⁺, f_{3n} — от S_n⁻ (n — номер показателя).
-                const n = Math.floor(i / 3) + 1;
-                const arg = [
-                  <>x<sub>{n}</sub></>,
-                  <>S<sub>{n}</sub><sup>+</sup></>,
-                  <>S<sub>{n}</sub><sup>−</sup></>,
-                ][i % 3];
-                return <div className="function-row" key={i}>
-                  <b>f<sub>{i + 1}</sub>({arg}) =</b>
-                  {(["a", "b", "c", "d"]).map((field, index) => <React.Fragment key={field}>
-                    <label className="coefficient-field"><NumberField title={`${field}${i + 1}`} value={params[field]} step="0.01" onChange={(value) => setArrayItem("functions", i, field, value)} /></label>
-                    {index < 3 && <span className="poly-term">{index < 2 && i % 3 !== 0 ? <>({arg})</> : arg}{["³", "²", ""][index]} +</span>}
-                  </React.Fragment>)}
-                  <span className={`function-check ${check.nonNegative && check.nonDecreasing ? "ok" : "warn"}`} title={`Неотрицательность: ${check.nonNegative ? "да" : "нет"}; неубывание: ${check.nonDecreasing ? "да" : "нет"}`}>
-                    {check.nonNegative && check.nonDecreasing ? "✓" : "!"}
-                  </span>
-                </div>;
-              })}</div>
-            </>}
-          </section>
-
-          <section className="data-panel lambda-panel">
-            <div className="panel-heading blue"><h2>Связи с возмущениями λ и веса w</h2></div>
-            <div className="lambda-hint">
-              M<sub>i</sub>(t) = 1 + Σ<sub>r∈Rᵢ</sub> λ<sub>i,r</sub>·z<sub>r</sub>(t). Для показателей без возмущений M<sub>i</sub> = 1.
-              Веса w<sub>i</sub> ≥ 0 нормируются к сумме 1.
+          {warnings.length > 0 && (
+            <div className="warnings">
+              <b>Предупреждения:</b>
+              {warnings.map((w, i) => (
+                <p key={i}>{w}</p>
+              ))}
             </div>
-            <div className="lambda-wrap">
-              <table className="lambda-table">
-                <thead><tr>
-                  <th>Показатель</th>
-                  {MODEL.disturbances.map((item) => <th key={item.id}>λ<sub>i,{item.id}</sub></th>)}
-                  <th>w<sub>i</sub></th>
-                </tr></thead>
-                <tbody>{MODEL.indicators.map((item, i) => <tr key={item.id}>
-                  <th>x{item.id}</th>
-                  {MODEL.disturbances.map((disturbance, j) => {
-                    const linked = MODEL.equations[i].disturbances.some((entry) => entry.z === disturbance.id);
-                    return <td key={j} className={linked ? "" : "lambda-off"}>
-                      <input
-                        type="number"
-                        step="0.05"
-                        aria-label={`λ${i + 1},${j + 1}`}
-                        value={state.lambda[i][j]}
-                        disabled={!linked}
-                        onChange={(event) => setMatrixItem("lambda", i, j, Number(event.target.value))}
-                      />
-                    </td>;
-                  })}
-                  <td><input type="number" step="0.01" min="0" aria-label={`w${i + 1}`} value={state.weights[i]} onChange={(event) => setArrayItem("weights", i, null, Math.max(0, Number(event.target.value)))} /></td>
-                </tr>)}</tbody>
-              </table>
-            </div>
-            <div className="lambda-foot">
-              <button onClick={() => setValue("weights", Array(27).fill(1 / 27))}>Равные веса</button>
-              <span>Сумма w<sub>i</sub> = {fmt(state.weights.reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0))}</span>
-            </div>
-          </section>
-        </div>
+          )}
 
-        <div className="bottom-controls">
-          <button onClick={randomize}>Заполнить случайными значениями</button>
-          <button className="calculate-button" onClick={run}>Вычислить результат</button>
-        </div>
+          <div className="bottom-controls">
+            <button onClick={randomize}>
+              Заполнить случайными значениями
+            </button>
 
-        {warnings.length > 0 && (
-          <section className="warnings-panel">
-            <b>Проверка исходных данных</b>
-            <ul>{warnings.map((text, i) => <li key={i}>{text}</li>)}</ul>
-          </section>
-        )}
-
-        <section className="time-settings">
-          <b>Параметры интегрирования</b>
-          <label>Конечное время t <NumberField value={state.duration} min="0.02" step="0.1" onChange={(value) => setValue("duration", Math.max(0.02, value))} /></label>
-          <label>Шаг h <NumberField value={state.step} min="0.001" max="0.1" step="0.005" onChange={(value) => setValue("step", clamp(value, 0.001, 0.1))} /></label>
-          <button onClick={() => { setState(withRandomThresholds(DEFAULT_STATE)); setRows(null); }}>Сбросить</button>
-        </section>
-      </>}
+            <button className="calculate-button" onClick={run}>
+              Рассчитать результат
+            </button>
+          </div>
+        </>
+      )}
 
       {tab === "dependencies" && (
         <section className="data-panel dependency-panel">
-          <div className="panel-heading blue"><h2>Знаковая матрица A · 27 × 32</h2></div>
-
-          <div className={`matrix-checks ${matrixCheck.ok ? "ok" : "warn"}`}>
-            <b>{matrixCheck.ok ? "Контрольные суммы выполняются" : "Контрольные суммы не выполняются"}</b>
-            <span>+1 (положительные связи): <b>{matrixCheck.actual.positive}</b> / {MATRIX_CHECKS.positive}</span>
-            <span>−1 (внутренние): <b>{matrixCheck.actual.negativeInternal}</b> / {MATRIX_CHECKS.negativeInternal}</span>
-            <span>−1 (внешние): <b>{matrixCheck.actual.negativeExternal}</b> / {MATRIX_CHECKS.negativeExternal}</span>
-            <span>Ненулевых: <b>{matrixCheck.actual.total}</b> / {MATRIX_CHECKS.total}</span>
-            <span>Диагональ: <b>нулевая</b></span>
-            <button onClick={downloadMatrix}>Скачать matrix_A.csv</button>
+          <div className="panel-heading blue">
+            <h2>Матрица зависимости признаков</h2>
           </div>
 
           <div className="matrix-legend">
-            +1 — положительная внутренняя связь · −1 — отрицательная внутренняя или внешняя связь · 0 — связи нет.
-            Промежуточные компоненты X₁–X₄ в модели отсутствуют.
+            +1 — положительное влияние · −1 — отрицательное влияние ·
+            0 — связь отсутствует.
           </div>
 
           <div className="dependency-wrap">
             <table className="dependency-table">
-              <thead><tr>
-                <th>Цель</th>
-                {MATRIX_COLUMNS.map((name) => <th key={name}>{name}</th>)}
-              </tr></thead>
-              <tbody>{DEPENDENCY_TABLE.map((row, i) => <tr key={i}>
-                <th>x{i + 1}</th>
-                {row.map((value, j) => <td key={j} className={value === 1 ? "cell-pos" : value === -1 ? "cell-neg" : "cell-zero"}>{value}</td>)}
-              </tr>)}</tbody>
+              <thead>
+                <tr>
+                  <th>Цель</th>
+                  {MATRIX_COLUMNS.map((name) => (
+                    <th key={name}>{name}</th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {DEPENDENCY_TABLE.map((row, i) => (
+                  <tr key={i}>
+                    <th>x{i + 1}</th>
+
+                    {row.map((v, j) => (
+                      <td
+                        key={j}
+                        className={
+                          v === 1
+                            ? "cell-pos"
+                            : v === -1
+                              ? "cell-neg"
+                              : "cell-zero"
+                        }
+                      >
+                        {v}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         </section>
       )}
 
-      {tab === "result" && rows && <div className="results-page">
-        <div className="result-title"><div><div className="eyebrow">РЕЗУЛЬТАТ МОДЕЛИРОВАНИЯ</div><h2>Полученный результат</h2><p>Нелинейная динамика изменения показателей и их распределение в контрольные моменты времени</p></div></div>
-        <div className="result-grid">
-          <section className="result-panel"><h3>График изменения показателей во времени</h3><LineChart rows={rows} /></section>
-          <section className="result-panel radar-results">
+      {tab === "result" && rows && (
+        <div className="results-page">
+          <div className="result-title">
+            <div>
+              <div className="eyebrow">
+                РЕЗУЛЬТАТ МОДЕЛИРОВАНИЯ
+              </div>
+              <h2>Полученный результат</h2>
+              <p>Изменение нормированных показателей во времени</p>
+            </div>
+          </div>
+
+          <section className="result-panel">
+            <h3>График изменения показателей во времени (0–1)</h3>
+            <LineChart rows={rows} />
+
+            <div className="legend-grid">
+              {MODEL.indicators.map((v, i) => (
+                <span key={v.id}>
+                  <i
+                    style={{
+                      background: COLORS[i % COLORS.length],
+                    }}
+                  />
+                  x{v.id} — {v.name}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <section className="result-panel">
             <h3>Лепестковые диаграммы</h3>
-            <div className="radar-grid">{radarRows.map((row, i) => <RadarChart row={row} initialRow={rows[0]} key={i} />)}</div>
-            <div className="radar-legend"><span><i className="blue-dot" /> Текущие значения</span><span><i className="red-line" /> Начальный профиль (t = 0)</span></div>
+
+            <div className="radar-grid">
+              {radarRows.map((row, i) => (
+                <RadarChart
+                  key={i}
+                  row={row}
+                  initialRow={rows[0]}
+                />
+              ))}
+            </div>
+          </section>
+
+          <section className="result-panel summary-panel">
+            <div className="summary-main">
+              <span>
+                Итоговая практичность P при t ={" "}
+                {fmt(rows.at(-1).t)}
+              </span>
+              <b>{fmt(rows.at(-1).P)}</b>
+            </div>
+
+            <p>P = (x₁ + x₂ + … + x₂₇) / 27</p>
           </section>
         </div>
-        <section className="result-panel summary-panel">
-          <div className="summary-head">
-            <h3>Итоговые значения при t = {fmt(rows.at(-1).t)}</h3>
-            <label className="p-mode">
-              Модель оценки P
-              <select value={state.pMode} onChange={(event) => setValue("pMode", event.target.value)}>
-                <option value="equal">Равновесовая · (1/27)·Σxᵢ</option>
-                <option value="weighted">Взвешенная · Σwᵢxᵢ</option>
-              </select>
-            </label>
-          </div>
-          <div className="summary-values">
-            <div className="summary-main">
-              <span>Практичность ПО · P{state.pMode === "weighted" ? " (взвешенная)" : ""}</span>
-              <b>{fmt(state.pMode === "weighted" ? rows.at(-1).Pw : rows.at(-1).P)}</b>
-            </div>
-            {MODEL.indicators.map((item, i) => <div key={item.id}><span>x{item.id} · {item.name}</span><b>{fmt(rows.at(-1).x[i])}</b></div>)}
-          </div>
-          <p className="summary-note">
-            P<sub>равн</sub> = {fmt(rows.at(-1).P)} · P<sub>взвеш</sub> = {fmt(rows.at(-1).Pw)}
-          </p>
-          <h3>Значения показателей x₁–x₂₇</h3>
-          <div className="value-grid">{MODEL.indicators.map((item, i) => <div key={item.id}><b>x{item.id}</b><span>{item.name}</span><strong>{fmt(rows.at(-1).x[i])}</strong></div>)}</div>
-        </section>
-
-        <section className="result-panel fit-panel">
-          <div className="summary-head">
-            <h3>Проверка адекватности и калибровка</h3>
-            <label className="p-mode">
-              Сравнение с фактическими данными по
-              <select value={state.observedTarget} onChange={(event) => setValue("observedTarget", event.target.value)}>
-                <option value="P">P(t)</option>
-                {MODEL.indicators.map((item) => <option key={item.id} value={`x${item.id}`}>x{item.id}(t)</option>)}
-              </select>
-            </label>
-          </div>
-
-          <div className="fit-input">
-            <label>
-              Фактические данные «t:значение; t:значение»
-              <textarea
-                rows={2}
-                value={state.observed}
-                placeholder="0:0,58; 0,5:0,61; 1:0,63"
-                onChange={(event) => setValue("observed", event.target.value)}
-              />
-            </label>
-          </div>
-
-          {fit && fit.count > 0 ? (
-            <>
-              <div className="fit-metrics">
-                <div><span>Точек сравнения</span><b>{fit.count}</b></div>
-                <div><span>MAE</span><b>{fmt4(fit.mae)}</b></div>
-                <div><span>RMSE</span><b>{fmt4(fit.rmse)}</b></div>
-                <div><span>Макс. |ошибка|</span><b>{fmt4(fit.maxError)}</b></div>
-              </div>
-
-              <div className="fit-table-wrap">
-                <table className="fit-table">
-                  <thead><tr><th>t</th><th>Факт</th><th>Модель</th><th>Ошибка</th></tr></thead>
-                  <tbody>{fit.points.map((point, i) => <tr key={i}>
-                    <td>{fmt(point.t)}</td>
-                    <td>{fmt(point.observed)}</td>
-                    <td>{fmt(point.model)}</td>
-                    <td className={Math.abs(point.error) > 0.1 ? "err-high" : ""}>{fmt4(point.error)}</td>
-                  </tr>)}</tbody>
-                </table>
-              </div>
-            </>
-          ) : (
-            <p className="fit-empty">
-              Фактические данные не заданы. Введите хотя бы одну пару «t:значение», чтобы рассчитать MAE и RMSE.
-            </p>
-          )}
-
-          <div className="fit-actions">
-            <label className="p-mode">
-              Приращение для анализа чувствительности
-              <NumberField value={state.sensDelta} step="0.01" min="0.001" onChange={(value) => setValue("sensDelta", Math.max(0.001, value))} />
-            </label>
-            <button onClick={() => setShowFit(!showFit)}>{showFit ? "Скрыть анализ чувствительности и знаков" : "Выполнить анализ чувствительности и знаков"}</button>
-          </div>
-
-          {showFit && sens && (
-            <>
-              <h3>Анализ чувствительности P к параметрам модели</h3>
-              <p className="fit-note">
-                Базовое значение P = {fmt4(sens.base)}, приращение параметра = {fmt(sens.delta)}.
-                Показан прирост итоговой оценки при увеличении параметра.
-              </p>
-              <div className="sens-groups">
-                {sens.groups.map((group) => <div key={group.group}>
-                  <span>{group.group}</span>
-                  <b>Σ|ΔP| = {fmt4(group.total)}</b>
-                  <em>max |ΔP| = {fmt4(group.max)} · параметров: {group.count}</em>
-                </div>)}
-              </div>
-              <div className="fit-table-wrap">
-                <table className="fit-table">
-                  <thead><tr><th>Параметр</th><th>Группа</th><th>ΔP</th><th>ΔP / приращение</th></tr></thead>
-                  <tbody>{sens.entries.slice(0, 30).map((entry, i) => <tr key={i}>
-                    <td>{entry.label}</td>
-                    <td>{entry.group}</td>
-                    <td>{fmt4(entry.effect)}</td>
-                    <td>{fmt4(entry.relative)}</td>
-                  </tr>)}</tbody>
-                </table>
-              </div>
-              <p className="fit-note">Показаны 30 наиболее чувствительных параметров из {sens.entries.length}.</p>
-            </>
-          )}
-
-          {showFit && signs && (
-            <>
-              <h3>Проверка знаков причинно-следственных связей</h3>
-              <p className={`fit-status ${signs.ok ? "ok" : "warn"}`}>
-                {signs.ok
-                  ? `Знаки всех ${signs.internal} внутренних и ${signs.external} внешних связей совпадают со знаковой матрицей A.`
-                  : `Обнаружено расхождений: ${signs.issues.length}. Проверено внутренних связей — ${signs.internal}, внешних — ${signs.external}.`}
-              </p>
-              {signs.issues.length > 0 && (
-                <div className="fit-table-wrap">
-                  <table className="fit-table">
-                    <thead><tr><th>Цель</th><th>Источник</th><th>В матрице A</th><th>Фактически</th><th>Наклон</th></tr></thead>
-                    <tbody>{signs.issues.map((issue, i) => <tr key={i}>
-                      <td>x{issue.target}</td>
-                      <td>{issue.source}</td>
-                      <td>{issue.declared}</td>
-                      <td>{issue.actual}</td>
-                      <td>{fmt4(issue.slope)}</td>
-                    </tr>)}</tbody>
-                  </table>
-                </div>
-              )}
-              <p className="fit-note">
-                Знаки проверяются численно: сравнивается знак ∂(dxᵢ/dt)/∂xⱼ и ∂(dxᵢ/dt)/∂zᵣ
-                в начальной точке с матрицей A. Расхождения возможны при отрицательных βᵢ,
-                неположительных функциях или нулевых коэффициентах влияния.
-              </p>
-            </>
-          )}
-        </section>
-      </div>}
+      )}
 
       {tab === "equations" && rows && (
         <div className="equations-page">
           <div className="result-title">
             <div>
-              <div className="eyebrow">МАТЕМАТИЧЕСКОЕ ОПИСАНИЕ</div>
-              <h2>Система дифференциальных уравнений</h2>
+              <div className="eyebrow">
+                МАТЕМАТИЧЕСКОЕ ОПИСАНИЕ
+              </div>
+              <h2>Уравнения модели</h2>
               <p>
-                Уравнения с подставленными параметрами исходных данных.
-                Значения и производные рассчитаны для начального момента времени t = 0.
+                Формулы и подстановка исходных параметров для
+                начального момента времени t = 0.
               </p>
             </div>
           </div>
 
           <section className="equation-method">
             <h3>Используемая модель</h3>
-            <p>Для каждого показателя используется уравнение:</p>
+
             <div className="equation-formula">
-              dxᵢ/dt = (1/xᵢ*) · f₍₃ᵢ₋₂₎(xᵢ) · [Bᵢ − Dᵢ]
+              dxᵢ/dt = f₍₃ᵢ₋₂₎(xᵢ) · [αᵢ·f₍₃ᵢ₋₁₎(Sᵢ⁺) −
+              βᵢ·f₍₃ᵢ₎(Sᵢ⁻)·Mᵢ]
             </div>
+
             <div className="equation-formula">
-              Bᵢ = αᵢ · f₍₃ᵢ₋₁₎(Sᵢ⁺),&nbsp;&nbsp;
-              Dᵢ = βᵢ · f₍₃ᵢ₎(Sᵢ⁻) · Mᵢ,&nbsp;&nbsp;
-              Mᵢ = 1 + Σᵣ∈Rᵢ λᵢᵣ · zᵣ
+              Mᵢ = 1 + 0,5 · Σ zᵣ для связанных возмущений
             </div>
+
             <p>
-              Sᵢ⁺ и Sᵢ⁻ — средние значения положительных и отрицательных
-              внутренних источников, Rᵢ — множество связанных возмущений.
-              Для нормированной модели xᵢ* = 1.
-            </p>
-            <p>
-              Вспомогательные функции — кубические полиномы
-              fₖ(u) = aₖu³ + bₖu² + cₖu + dₖ, u ∈ [0; 1].
-              Численное интегрирование выполняется методом
-              Рунге — Кутты 4-го порядка с покомпонентным ограничением
-              xᵢ ∈ [0; 1] после каждого полного шага.
+              Вспомогательные функции: fₖ(u) = aₖu³ + bₖu² + cₖu.
+              Интегрирование — методом Рунге — Кутты 4-го порядка;
+              значения xᵢ ограничиваются диапазоном [0; 1].
             </p>
           </section>
 
-          <div className="equation-count">
-            Всего уравнений: <b>{equationDetails.length}</b>
-          </div>
-
           <div className="equation-list">
-            {equationDetails.map((item) => (
+            {equations.map((item) => (
               <section className="equation-card" key={item.id}>
                 <div className="equation-card-header">
                   <div>
                     <h3>dx{item.id}/dt — x{item.id}</h3>
                     <p>{item.name}</p>
                   </div>
+
                   <div className="equation-derivative">
                     <span>Производная при t = 0</span>
                     <b>{fmt(item.derivative)}</b>
@@ -945,32 +930,58 @@ export default function App() {
 
                 <div className="equation-section">
                   <b>1. Исходное уравнение</b>
-                  <div className="equation-expression">{item.equationText}</div>
+                  <div className="equation-expression">
+                    {item.equationText}
+                  </div>
                 </div>
 
                 <div className="equation-section">
                   <b>2. Агрегированные влияния</b>
+
                   <div className="equation-values">
-                    <span>S{item.id}⁺ = {item.sPositiveText} = <b>{fmt(item.sPositive)}</b></span>
-                    <span>S{item.id}⁻ = {item.sNegativeText} = <b>{fmt(item.sNegative)}</b></span>
-                    <span>α{item.id} = <b>{fmt(item.alpha)}</b></span>
-                    <span>β{item.id} = <b>{fmt(item.beta)}</b></span>
+                    <span>
+                      S{item.id}⁺ = {item.sPositiveText} ={" "}
+                      <b>{fmt(item.sPositive)}</b>
+                    </span>
+
+                    <span>
+                      S{item.id}⁻ = {item.sNegativeText} ={" "}
+                      <b>{fmt(item.sNegative)}</b>
+                    </span>
+
+                    <span>
+                      α{item.id} = <b>{fmt(item.alpha)}</b>
+                    </span>
+
+                    <span>
+                      β{item.id} = <b>{fmt(item.beta)}</b>
+                    </span>
                   </div>
                 </div>
 
                 <div className="equation-section">
                   <b>3. Подстановка коэффициентов функций</b>
-                  {item.functionIds.map((functionId, index) => {
-                    const params = state.functions[functionId - 1];
+
+                  {item.functionIds.map((id, i) => {
+                    const p = state.functions[id - 1];
+
                     return (
-                      <div className="function-substitution" key={index}>
-                        <span>f{functionId}(u)</span>
+                      <div
+                        className="function-substitution"
+                        key={id}
+                      >
+                        <span>f{id}(u)</span>
+
                         <code>
-                          {params.a}u³ + {params.b}u² + {params.c}u + {params.d}
+                          {p.a}u³ + {p.b}u² + {p.c}u
                         </code>
-                        <span>= {fmt(item.functionValues[index])}</span>
+
+                        <span>
+                          = {fmt(item.functionValues[i])}
+                        </span>
+
                         <div className="equation-small">
-                          Подстановка аргумента: {item.functionTexts[index]}
+                          Аргумент: {item.functionTexts[i]}
                         </div>
                       </div>
                     );
@@ -978,48 +989,45 @@ export default function App() {
                 </div>
 
                 <div className="equation-section">
-                  <b>4. Множитель внешних возмущений</b>
-                  {item.multipliers.length > 0 ? (
-                    <>
-                      <div className="equation-expression">
-                        M{item.id}(0) = 1 + {item.multiplierText} = {fmt(item.externalMultiplier)}
-                      </div>
-                      <div className="equation-values">
-                        {item.multipliers.map((entry) => (
-                          <span key={entry.z}>
-                            λ{item.id},{entry.z} = <b>{fmt(entry.lambda)}</b>,
-                            z{entry.z}(0) = <b>{fmt(entry.value)}</b>
-                          </span>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="equation-expression">
-                      R{item.id} пусто, M{item.id}(t) = 1.
-                    </div>
-                  )}
+                  <b>4. Влияние внешних возмущений</b>
+
+                  <div className="equation-expression">
+                    M{item.id}(0) = 1 +{" "}
+                    {item.multiplierText || "0"} ={" "}
+                    {fmt(item.externalMultiplier)}
+                  </div>
+
+                  {item.multipliers.map((m) => (
+                    <span
+                      className="equation-inline"
+                      key={m.z}
+                    >
+                      z{m.z}(0) = {fmt(m.value)}; λ = 0,5
+                    </span>
+                  ))}
                 </div>
 
                 <div className="equation-section">
                   <b>5. Полная подстановка</b>
-                  <div className="equation-expression">dx{item.id}/dt = {item.substitutedText}</div>
+                  <div className="equation-expression">
+                    dx{item.id}/dt = {item.substitutedText}
+                  </div>
                 </div>
 
                 <div className="equation-calculation">
                   <div>
-                    B{item.id} = α{item.id}·f{item.functionIds[1]}(S{item.id}⁺):
+                    B{item.id} ={" "}
                     <b>{fmt(item.positivePart)}</b>
                   </div>
+
                   <div>
-                    D{item.id} = β{item.id}·f{item.functionIds[2]}(S{item.id}⁻)·M{item.id}:
+                    D{item.id} ={" "}
                     <b>{fmt(item.negativePart)}</b>
                   </div>
+
                   <div>
-                    f{item.functionIds[0]}(x{item.id}):
-                    <b>{fmt(item.functionValues[0])}</b>
-                  </div>
-                  <div className="equation-final">
-                    dx{item.id}/dt = <b>{fmt(item.derivative)}</b>
+                    dx{item.id}/dt ={" "}
+                    <b>{fmt(item.derivative)}</b>
                   </div>
                 </div>
               </section>
@@ -1028,7 +1036,10 @@ export default function App() {
         </div>
       )}
 
-      <footer>Калькулятор практичности программного обеспечения · React · GitHub Pages</footer>
+      <footer>
+        Калькулятор практичности программного обеспечения · React ·
+        GitHub Pages
+      </footer>
     </main>
   );
 }
