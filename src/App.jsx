@@ -1,8 +1,8 @@
-﻿import React, { useMemo, useState } from "react";
+﻿
+import React, { useMemo, useState } from "react";
 import {
   MODEL,
   DEPENDENCY_TABLE,
-  MATRIX_CHECKS,
   MATRIX_COLUMNS,
   verifyMatrix,
   MATRIX_A,
@@ -19,11 +19,22 @@ import "./styles.css";
 
 const fmt = (v) => Number(v ?? 0).toFixed(3).replace(".", ",");
 const clamp = (v, min = 0, max = 1) =>
-  Math.min(
-    max,
-    Math.max( min, Number.isFinite(Number(v)) ? Number(v) : 0)
-  );
+  Math.min(max, Math.max(min, Number.isFinite(Number(v)) ? Number(v) : 0));
 const rand = (a, b) => Number((a + Math.random() * (b - a)).toFixed(2));
+
+const SUBSCRIPTS = {
+  0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄",
+  5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉",
+};
+
+const sub = (n) =>
+  String(n).split("").map((digit) => SUBSCRIPTS[digit] ?? digit).join("");
+
+const indexedText = (value) =>
+  String(value ?? "").replace(
+    /([xXfzSαβλMBDP])(\d+)/g,
+    (_, letter, number) => letter + sub(number)
+  );
 
 function NumberField({
   value,
@@ -56,7 +67,7 @@ function ThresholdField({ value, onChange, label }) {
       title={label}
       type="number"
       step="1"
-      placeholder="задать"
+      placeholder="Задать"
       value={value ?? ""}
       onChange={(e) =>
         onChange(e.target.value === "" ? null : Number(e.target.value))
@@ -78,12 +89,12 @@ const COLORS = [
 ];
 
 function LineChart({ rows }) {
-  const W = 1050;
-  const H = 500;
-  const L = 58;
-  const R = 75;
-  const T = 22;
-  const B = 52;
+  const W = 1250;
+  const H = 540;
+  const L = 65;
+  const R = 220;
+  const T = 28;
+  const B = 55;
 
   const lastT = Math.max(rows.at(-1)?.t ?? 1, 1e-9);
 
@@ -119,20 +130,52 @@ function LineChart({ rows }) {
     return d;
   };
 
+  // Распределяем подписи по вертикали, чтобы они не накладывались.
+  const labelPositions = MODEL.indicators.map((item, i) => ({
+    id: item.id,
+    name: item.name,
+    color: COLORS[i % COLORS.length],
+    actualY: yy(rows.at(-1).x[i]),
+  }));
+
+  labelPositions.sort((a, b) => a.actualY - b.actualY);
+
+  const minGap = 16;
+  const topLimit = T + 8;
+  const bottomLimit = H - B - 8;
+
+  labelPositions.forEach((item, i) => {
+    item.labelY =
+      i === 0
+        ? Math.max(topLimit, item.actualY)
+        : Math.max(item.actualY, labelPositions[i - 1].labelY + minGap);
+  });
+
+  if (labelPositions.length) {
+    const overflow =
+      labelPositions.at(-1).labelY - bottomLimit;
+
+    if (overflow > 0) {
+      labelPositions.forEach((item) => {
+        item.labelY -= overflow;
+      });
+    }
+  }
+
   return (
     <div className="chart-scroll">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="line-chart"
         role="img"
-        aria-label="Динамика 27 показателей"
+        aria-label="График изменения 27 показателей"
       >
         {Array.from({ length: 11 }, (_, i) => {
           const v = i / 10;
           const y = yy(v);
 
           return (
-            <g key={i}>
+            <g key={`y-${i}`}>
               <line
                 x1={L}
                 x2={W - R}
@@ -151,7 +194,7 @@ function LineChart({ rows }) {
           const x = xx((lastT * i) / 10);
 
           return (
-            <g key={i}>
+            <g key={`x-${i}`}>
               <line
                 x1={x}
                 x2={x}
@@ -173,6 +216,7 @@ function LineChart({ rows }) {
           y2={H - B}
           stroke="#52616b"
         />
+
         <line
           x1={L}
           x2={L}
@@ -186,7 +230,7 @@ function LineChart({ rows }) {
         </text>
 
         <text
-          transform={`translate(15 ${(T + H - B) / 2}) rotate(-90)`}
+          transform={`translate(17 ${(T + H - B) / 2}) rotate(-90)`}
           textAnchor="middle"
         >
           Значение показателя
@@ -210,11 +254,42 @@ function LineChart({ rows }) {
               d={smoothPath(rows.map((r) => r.x[i]))}
               fill="none"
               stroke={COLORS[i % COLORS.length]}
-              strokeWidth="1.8"
+              strokeWidth="2"
               strokeLinejoin="round"
             />
           ))}
         </g>
+
+        {/* Подписи каждой кривой непосредственно на графике */}
+        {labelPositions.map((item) => (
+          <g key={item.id}>
+            <line
+              x1={W - R}
+              y1={item.actualY}
+              x2={W - R + 7}
+              y2={item.labelY}
+              stroke={item.color}
+              strokeWidth="1.3"
+            />
+
+            <circle
+              cx={W - R}
+              cy={item.actualY}
+              r="3"
+              fill={item.color}
+            />
+
+            <text
+              x={W - R + 12}
+              y={item.labelY + 4}
+              fill={item.color}
+              className="curve-label"
+            >
+              x{sub(item.id)}
+              <title>{item.name}</title>
+            </text>
+          </g>
+        ))}
       </svg>
     </div>
   );
@@ -266,13 +341,14 @@ function RadarChart({ row, initialRow }) {
                 y2={y}
                 stroke="#e6eaee"
               />
+
               <text
                 x={tx}
                 y={ty}
                 textAnchor="middle"
                 className="radar-label"
               >
-                {i + 1}
+                {sub(i + 1)}
               </text>
             </g>
           );
@@ -318,11 +394,6 @@ export default function App() {
   const matrixCheck = useMemo(
     () => verifyMatrix(MATRIX_A),
     []
-  );
-
-  const startX = useMemo(
-    () => initialX(state),
-    [state]
   );
 
   const setTop = (key, value) => {
@@ -487,7 +558,7 @@ export default function App() {
                     {MODEL.indicators.map((item, i) => (
                       <tr key={item.id}>
                         <td>
-                          <b>x{item.id}</b>
+                          <b>x{sub(item.id)}</b>
                           <span>{item.name}</span>
                         </td>
 
@@ -528,11 +599,6 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
-
-              <div className="panel-foot">
-                Начальные значения xᵢ(0) задаются непосредственно
-                в диапазоне [0; 1].
-              </div>
             </section>
 
             <section className="data-panel disturbance-panel">
@@ -558,7 +624,7 @@ export default function App() {
                   return (
                     <div className="disturbance" key={meta.id}>
                       <div className="disturbance-name">
-                        <b>z{i + 1}(t)</b>
+                        <b>z<sub>{i + 1}</sub>(t)</b>
                         <span>{meta.name}</span>
                       </div>
 
@@ -570,83 +636,111 @@ export default function App() {
                             setItem("z", i, "shape", e.target.value)
                           }
                         >
-                          {Object.entries(SCENARIOS).map(
-                            ([key, v]) => (
-                              <option key={key} value={key}>
-                                {v.label}
-                              </option>
-                            )
-                          )}
+                          {Object.entries(SCENARIOS).map(([key, v]) => (
+                            <option key={key} value={key}>
+                              {v.label}
+                            </option>
+                          ))}
                         </select>
                       </label>
 
-                      {item.shape === "series" ? (
-                        <label className="series-field">
-                          Ряд t:q
-                          <input
-                            value={item.series}
-                            onChange={(e) =>
-                              setItem("z", i, "series", e.target.value)
-                            }
-                            placeholder="0:20; 0.5:30; 1:25"
-                          />
-                        </label>
-                      ) : (
-                        <div className="disturbance-formula">
-                          <span>m</span>
-                          {field("m")}
-                          <span>b</span>
-                          {field("b")}
+                      <div className="disturbance-formula disturbance-equation">
+                        {item.shape === "sine" ? (
+                          <>
+                            <span>
+                              q<sub>{i + 1}</sub>(t) =
+                            </span>
+                            {field("m")}
+                            <span>+</span>
+                            {field("b")}
+                            <span>· t +</span>
+                            {field("g")}
+                            <span>· sin(</span>
+                            {field("omega")}
+                            <span>· t +</span>
+                            {field("phi")}
+                            <span>)</span>
+                          </>
+                        ) : item.shape === "step" ? (
+                          <>
+                            <span>
+                              q<sub>{i + 1}</sub>(t) =
+                            </span>
+                            {field("m")}
+                            <span>+</span>
+                            {field("b")}
+                            <span>· t +</span>
+                            {field("delta")}
+                            <span>· H(t −</span>
+                            {field("t0")}
+                            <span>)</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>
+                              q<sub>{i + 1}</sub>(t) =
+                            </span>
+                            <input
+                              className="series-formula-input"
+                              aria-label={`Временной ряд z${i + 1}`}
+                              value={item.series}
+                              onChange={(e) =>
+                                setItem("z", i, "series", e.target.value)
+                              }
+                              placeholder="0:20; 0.5:30; 1:25"
+                            />
+                          </>
+                        )}
+                      </div>
 
-                          {item.shape === "sine" ? (
-                            <>
-                              <span>g</span>
-                              {field("g")}
-                              <span>ω</span>
-                              {field("omega")}
-                              <span>φ</span>
-                              {field("phi")}
-                            </>
-                          ) : (
-                            <>
-                              <span>Δ</span>
-                              {field("delta")}
-                              <span>t₀</span>
-                              {field("t0")}
-                            </>
-                          )}
-                        </div>
-                      )}
+                      <div className="disturbance-formula disturbance-equation normalization-equation">
+                        {meta.kind === "threshold" ? (
+                          <>
+                            <span>
+                              z<sub>{i + 1}</sub>(t) = clip((q<sub>{i + 1}</sub>(t) −
+                            </span>
 
-                      {meta.kind === "threshold" && (
-                        <div className="disturbance-formula threshold-row">
-                          <span>{meta.lowLabel}</span>
-                          <ThresholdField
-                            label={`Нижний порог z${i + 1}`}
-                            value={item.low}
-                            onChange={(v) =>
-                              setItem("z", i, "low", v)
-                            }
-                          />
+                            <span>
+                              l<sub>{i + 1}</sub>
+                            </span>
 
-                          <span>{meta.critLabel}</span>
-                          <ThresholdField
-                            label={`Верхний порог z${i + 1}`}
-                            value={item.crit}
-                            onChange={(v) =>
-                              setItem("z", i, "crit", v)
-                            }
-                          />
-                        </div>
-                      )}
+                            <span>) / (</span>
+
+                            <span>
+                              c<sub>{i + 1}</sub>
+                            </span>
+
+                            <span>− l<sub>{i + 1}</sub>), 0, 1)</span>
+
+                            <span>l<sub>{i + 1}</sub> =</span>
+
+                            <ThresholdField
+                              label={`Нижний порог z${i + 1}`}
+                              value={item.low}
+                              onChange={(v) =>
+                                setItem("z", i, "low", v)
+                              }
+                            />
+
+                            <span>c<sub>{i + 1}</sub> =</span>
+
+                            <ThresholdField
+                              label={`Верхний порог z${i + 1}`}
+                              value={item.crit}
+                              onChange={(v) =>
+                                setItem("z", i, "crit", v)
+                              }
+                            />
+                          </>
+                        ) : (
+                          <span>
+                            z<sub>{i + 1}</sub>(t) = clip(q<sub>{i + 1}</sub>(t) / 100, 0, 1)
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
-              </div>
-
-              <div className="panel-foot">
-                Возмущения рассчитываются на каждом шаге интегрирования
-                и влияют на связанные показатели.
               </div>
             </section>
 
@@ -664,52 +758,92 @@ export default function App() {
               {showFunctions && (
                 <>
                   <div className="function-hint">
-                    fₖ(u) = aₖ·u³ + bₖ·u² + cₖ·u, u ∈ [0; 1].
+                    Каждая функция имеет вид:
+                    <br />
+                    f(u) = a·u³ + b·u² + c·u, u ∈ [0; 1].
+                    <br />
+                    Поля коэффициентов расположены непосредственно в формулах.
                   </div>
 
                   <div className="function-list">
                     {state.functions.map((p, i) => {
                       const n = Math.floor(i / 3) + 1;
 
-                      const arg =
-                        i % 3 === 0
-                          ? `x${n}`
-                          : i % 3 === 1
-                            ? `S${n}+`
-                            : `S${n}−`;
+                      const argType = i % 3;
 
                       const check = checkFunction(p);
 
+                      const variable =
+                        argType === 0 ? (
+                          <>x<sub>{n}</sub></>
+                        ) : (
+                          <>
+                            S<sub>{n}</sub>
+                            <sup>{argType === 1 ? "+" : "−"}</sup>
+                          </>
+                        );
+
+                      const variablePower = (power) => (
+                        <>
+                          {variable}
+                          <sup>{power}</sup>
+                        </>
+                      );
+
                       return (
                         <div className="function-row" key={i}>
-                          <b>f{i + 1}({arg})</b>
+                          <b className="function-name">
+                            f<sub>{i + 1}</sub>({variable}) =
+                          </b>
 
-                          {["a", "b", "c"].map((k) => (
-                            <label className="coefficient-field" key={k}>
-                              <span>{k}</span>
-                              <NumberField
-                                label={`${k}${i + 1}`}
-                                value={p[k]}
-                                step="0.01"
-                                onChange={(v) =>
-                                  setItem("functions", i, k, v)
-                                }
-                              />
-                            </label>
-                          ))}
+                          <div className="function-term">
+                            <NumberField
+                              label={`a${i + 1}`}
+                              value={p.a}
+                              step="0.01"
+                              onChange={(v) =>
+                                setItem("functions", i, "a", v)
+                              }
+                            />
+                            <span>{variablePower(3)}</span>
+                          </div>
+
+                          <span className="function-plus">+</span>
+
+                          <div className="function-term">
+                            <NumberField
+                              label={`b${i + 1}`}
+                              value={p.b}
+                              step="0.01"
+                              onChange={(v) =>
+                                setItem("functions", i, "b", v)
+                              }
+                            />
+                            <span>{variablePower(2)}</span>
+                          </div>
+
+                          <span className="function-plus">+</span>
+
+                          <div className="function-term">
+                            <NumberField
+                              label={`c${i + 1}`}
+                              value={p.c}
+                              step="0.01"
+                              onChange={(v) =>
+                                setItem("functions", i, "c", v)
+                              }
+                            />
+                            <span>{variable}</span>
+                          </div>
 
                           <span
                             className={`function-check ${
-                              check.nonNegative &&
-                              check.nonDecreasing
+                              check.nonNegative && check.nonDecreasing
                                 ? "ok"
                                 : "warn"
                             }`}
                             title="Проверка функции"
                           >
-                            {check.nonNegative && check.nonDecreasing
-                              ? "✓"
-                              : "!"}
                           </span>
                         </div>
                       );
@@ -755,7 +889,7 @@ export default function App() {
             <div className="warnings">
               <b>Предупреждения:</b>
               {warnings.map((w, i) => (
-                <p key={i}>{w}</p>
+                <p key={i}>{indexedText(w)}</p>
               ))}
             </div>
           )}
@@ -778,6 +912,13 @@ export default function App() {
             <h2>Матрица зависимости признаков</h2>
           </div>
 
+          <div className="matrix-checks">
+            <b>
+              {matrixCheck.valid ? "Проверка матрицы пройдена" : "Обнаружены ошибки матрицы"}
+            </b>
+            <span>Размер: 27 × 32</span>
+          </div>
+
           <div className="matrix-legend">
             +1 — положительное влияние · −1 — отрицательное влияние ·
             0 — связь отсутствует.
@@ -789,7 +930,7 @@ export default function App() {
                 <tr>
                   <th>Цель</th>
                   {MATRIX_COLUMNS.map((name) => (
-                    <th key={name}>{name}</th>
+                    <th key={name}>{indexedText(name)}</th>
                   ))}
                 </tr>
               </thead>
@@ -797,7 +938,7 @@ export default function App() {
               <tbody>
                 {DEPENDENCY_TABLE.map((row, i) => (
                   <tr key={i}>
-                    <th>x{i + 1}</th>
+                    <th>x{sub(i + 1)}</th>
 
                     {row.map((v, j) => (
                       <td
@@ -835,20 +976,11 @@ export default function App() {
 
           <section className="result-panel">
             <h3>График изменения показателей во времени (0–1)</h3>
+            <p className="chart-description">
+              Обозначения x₁–x₂₇ подписаны непосредственно возле
+              соответствующих кривых.
+            </p>
             <LineChart rows={rows} />
-
-            <div className="legend-grid">
-              {MODEL.indicators.map((v, i) => (
-                <span key={v.id}>
-                  <i
-                    style={{
-                      background: COLORS[i % COLORS.length],
-                    }}
-                  />
-                  x{v.id} — {v.name}
-                </span>
-              ))}
-            </div>
           </section>
 
           <section className="result-panel">
@@ -874,7 +1006,9 @@ export default function App() {
               <b>{fmt(rows.at(-1).P)}</b>
             </div>
 
-            <p>P = (x₁ + x₂ + … + x₂₇) / 27</p>
+            <p>
+              P = (x₁ + x₂ + … + x₂₇) / 27
+            </p>
           </section>
         </div>
       )}
@@ -907,7 +1041,8 @@ export default function App() {
             </div>
 
             <p>
-              Вспомогательные функции: fₖ(u) = aₖu³ + bₖu² + cₖu.
+              Вспомогательные функции:
+              fₖ(u) = aₖu³ + bₖu² + cₖu.
               Интегрирование — методом Рунге — Кутты 4-го порядка;
               значения xᵢ ограничиваются диапазоном [0; 1].
             </p>
@@ -918,7 +1053,9 @@ export default function App() {
               <section className="equation-card" key={item.id}>
                 <div className="equation-card-header">
                   <div>
-                    <h3>dx{item.id}/dt — x{item.id}</h3>
+                    <h3>
+                      dx<sub>{item.id}</sub>/dt — x<sub>{item.id}</sub>
+                    </h3>
                     <p>{item.name}</p>
                   </div>
 
@@ -931,7 +1068,7 @@ export default function App() {
                 <div className="equation-section">
                   <b>1. Исходное уравнение</b>
                   <div className="equation-expression">
-                    {item.equationText}
+                    {indexedText(item.equationText)}
                   </div>
                 </div>
 
@@ -940,21 +1077,23 @@ export default function App() {
 
                   <div className="equation-values">
                     <span>
-                      S{item.id}⁺ = {item.sPositiveText} ={" "}
-                      <b>{fmt(item.sPositive)}</b>
+                      S<sub>{item.id}</sub><sup>+</sup> =
+                      {" "}{indexedText(item.sPositiveText)} =
+                      {" "}<b>{fmt(item.sPositive)}</b>
                     </span>
 
                     <span>
-                      S{item.id}⁻ = {item.sNegativeText} ={" "}
-                      <b>{fmt(item.sNegative)}</b>
+                      S<sub>{item.id}</sub><sup>−</sup> =
+                      {" "}{indexedText(item.sNegativeText)} =
+                      {" "}<b>{fmt(item.sNegative)}</b>
                     </span>
 
                     <span>
-                      α{item.id} = <b>{fmt(item.alpha)}</b>
+                      α<sub>{item.id}</sub> = <b>{fmt(item.alpha)}</b>
                     </span>
 
                     <span>
-                      β{item.id} = <b>{fmt(item.beta)}</b>
+                      β<sub>{item.id}</sub> = <b>{fmt(item.beta)}</b>
                     </span>
                   </div>
                 </div>
@@ -970,7 +1109,9 @@ export default function App() {
                         className="function-substitution"
                         key={id}
                       >
-                        <span>f{id}(u)</span>
+                        <span>
+                          f<sub>{id}</sub>(u)
+                        </span>
 
                         <code>
                           {p.a}u³ + {p.b}u² + {p.c}u
@@ -992,9 +1133,9 @@ export default function App() {
                   <b>4. Влияние внешних возмущений</b>
 
                   <div className="equation-expression">
-                    M{item.id}(0) = 1 +{" "}
-                    {item.multiplierText || "0"} ={" "}
-                    {fmt(item.externalMultiplier)}
+                    M<sub>{item.id}</sub>(0) = 1 +
+                    {" "}{indexedText(item.multiplierText || "0")} =
+                    {" "}{fmt(item.externalMultiplier)}
                   </div>
 
                   {item.multipliers.map((m) => (
@@ -1002,7 +1143,7 @@ export default function App() {
                       className="equation-inline"
                       key={m.z}
                     >
-                      z{m.z}(0) = {fmt(m.value)}; λ = 0,5
+                      z<sub>{m.z}</sub>(0) = {fmt(m.value)}; λ = 0,5
                     </span>
                   ))}
                 </div>
@@ -1010,23 +1151,24 @@ export default function App() {
                 <div className="equation-section">
                   <b>5. Полная подстановка</b>
                   <div className="equation-expression">
-                    dx{item.id}/dt = {item.substitutedText}
+                    dx<sub>{item.id}</sub>/dt =
+                    {" "}{item.substitutedText}
                   </div>
                 </div>
 
                 <div className="equation-calculation">
                   <div>
-                    B{item.id} ={" "}
+                    B<sub>{item.id}</sub> ={" "}
                     <b>{fmt(item.positivePart)}</b>
                   </div>
 
                   <div>
-                    D{item.id} ={" "}
+                    D<sub>{item.id}</sub> ={" "}
                     <b>{fmt(item.negativePart)}</b>
                   </div>
 
                   <div>
-                    dx{item.id}/dt ={" "}
+                    dx<sub>{item.id}</sub>/dt ={" "}
                     <b>{fmt(item.derivative)}</b>
                   </div>
                 </div>

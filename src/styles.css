@@ -1,4 +1,5 @@
-﻿@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap');
+﻿
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap');
 
 :root {
   font-family: Roboto, Arial, sans-serif;
@@ -117,6 +118,8 @@ select {
   cursor: default;
 }
 
+/* Исходные данные */
+
 .input-grid {
   display: grid;
   grid-template-columns:
@@ -172,7 +175,7 @@ select {
 }
 
 .indicator-table-wrap {
-  height: 650px;
+  height: 750px;
   overflow: auto;
 }
 
@@ -264,8 +267,10 @@ select {
   border-top: 1px solid #e6eaee;
 }
 
+/* Внешние возмущения */
+
 .disturbance-list {
-  max-height: 650px;
+  max-height: 750px;
   overflow: auto;
 }
 
@@ -332,8 +337,11 @@ select {
   text-align: left;
 }
 
+/* Функции с полями внутри формул */
+
 .function-hint {
   font-size: 15px;
+  line-height: 1.65;
   color: #647481;
   padding: 12px 13px;
   border-bottom: 1px solid #e6eaee;
@@ -346,37 +354,54 @@ select {
 }
 
 .function-row {
-  min-height: 50px;
+  min-height: 57px;
   display: grid;
   grid-template-columns:
-    minmax(90px, 1.1fr)
-    repeat(3, minmax(65px, 1fr))
-    20px;
+    minmax(115px, auto)
+    minmax(105px, 1fr)
+    12px
+    minmax(105px, 1fr)
+    12px
+    minmax(90px, 1fr)
+    18px;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   border-bottom: 1px solid #edf0f2;
 }
 
-.function-row > b {
-  font-size: 15px;
+.function-name {
+  font-size: 14px;
   color: #314c60;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.coefficient-field {
+.function-term {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
-  font-size: 15px;
-  color: #536879;
-  font-weight: 700;
+  font-size: 14px;
+  color: #40586a;
+  white-space: nowrap;
 }
 
-.coefficient-field input {
-  padding: 8px 3px;
+.function-term input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 3px;
   font-size: 14px;
+}
+
+.function-term span {
+  flex-shrink: 0;
+}
+
+.function-plus {
+  text-align: center;
+  color: #526575;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .function-check {
@@ -391,6 +416,8 @@ select {
 .function-check.warn {
   color: #c17b2a;
 }
+
+/* Параметры моделирования */
 
 .time-settings {
   display: flex;
@@ -461,6 +488,8 @@ select {
   background: #258eb5;
 }
 
+/* Матрица зависимостей */
+
 .dependency-panel {
   padding-bottom: 12px;
 }
@@ -472,14 +501,6 @@ select {
   flex-wrap: wrap;
   padding: 15px 16px;
   font-size: 15px;
-}
-
-.matrix-checks.ok {
-  color: #287c5c;
-}
-
-.matrix-checks.warn {
-  color: #a36a28;
 }
 
 .matrix-checks > span {
@@ -547,6 +568,8 @@ select {
   color: #b6bec5;
 }
 
+/* Результаты */
+
 .results-page,
 .equations-page {
   display: grid;
@@ -585,6 +608,12 @@ select {
   margin: 2px 0 14px;
 }
 
+.chart-description {
+  font-size: 14px;
+  color: #71808c;
+  margin: -5px 0 12px;
+}
+
 .chart-scroll {
   width: 100%;
   overflow-x: auto;
@@ -593,7 +622,7 @@ select {
 .line-chart {
   display: block;
   width: 100%;
-  min-width: 680px;
+  min-width: 850px;
   height: auto;
 }
 
@@ -602,30 +631,16 @@ select {
   fill: #687783;
 }
 
-.legend-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 12px;
-  margin-top: 14px;
-  max-height: 180px;
-  overflow: auto;
+.line-chart .curve-label {
+  font-size: 13px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
-.legend-grid span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  color: #5c6c78;
-}
-
-.legend-grid i {
-  display: inline-block;
-  width: 17px;
-  min-width: 17px;
-  height: 4px;
-  border-radius: 2px;
-}
+/* Лепестковые диаграммы */
 
 .radar-grid {
   display: grid;
@@ -665,6 +680,8 @@ select {
   color: #89949d;
 }
 
+/* Итоговая оценка */
+
 .summary-panel {
   display: flex;
   align-items: center;
@@ -697,6 +714,8 @@ select {
   font-size: 16px;
   color: #6c7a86;
 }
+
+/* Уравнения */
 
 .equation-method {
   padding: 19px;
@@ -849,7 +868,9 @@ footer {
   padding: 25px 0 5px;
 }
 
-@media (max-width: 1400px) {
+/* Адаптация под экраны */
+
+@media (max-width: 1500px) {
   .input-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -859,11 +880,25 @@ footer {
   }
 
   .function-list {
-    height: 450px;
+    height: 500px;
   }
+}
 
+@media (max-width: 1000px) {
   .radar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .function-row {
+    grid-template-columns:
+      minmax(110px, auto)
+      minmax(90px, 1fr)
+      10px
+      minmax(90px, 1fr)
+      10px
+      minmax(80px, 1fr)
+      18px;
+    gap: 4px;
   }
 }
 
@@ -898,16 +933,20 @@ footer {
     height: 430px;
   }
 
+  .function-row {
+    min-width: 650px;
+  }
+
+  .function-list {
+    overflow-x: auto;
+  }
+
   .bottom-controls {
     grid-template-columns: 1fr;
   }
 
   .radar-grid {
     grid-template-columns: 1fr;
-  }
-
-  .legend-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .summary-main {
@@ -936,4 +975,29 @@ footer {
     padding: 11px 12px;
     font-size: 14px;
   }
+}
+
+.disturbance-equation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.disturbance-equation input {
+  width: 76px;
+  min-width: 60px;
+}
+
+.disturbance-equation .series-formula-input {
+  width: 280px;
+  text-align: left;
+}
+
+.normalization-equation {
+  color: #536879;
+  font-size: 14px;
 }
