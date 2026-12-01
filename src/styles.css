@@ -196,12 +196,8 @@ select {
   color: #243443;
 }
 
-.indicator-table th:first-child {
-  width: 48%;
-}
-
-.indicator-table th:not(:first-child) {
-  width: 17.3%;
+.indicator-table th:last-child {
+  width: 105px;
 }
 
 .indicator-table td {
@@ -235,9 +231,7 @@ select {
 .indicator-table input,
 .function-row input,
 .disturbance-formula input,
-.time-settings input,
-.shape-select select,
-.series-field input {
+.time-settings input {
   width: 100%;
   min-width: 0;
   border: 1px solid #cfd9e0;
@@ -295,19 +289,6 @@ select {
   color: #586875;
 }
 
-.shape-select {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  color: #526575;
-}
-
-.shape-select select {
-  max-width: 220px;
-  text-align: left;
-}
-
 .disturbance-formula {
   display: flex;
   align-items: center;
@@ -323,18 +304,6 @@ select {
 
 .threshold-row input {
   width: 90px;
-}
-
-.series-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 15px;
-  color: #526575;
-}
-
-.series-field input {
-  text-align: left;
 }
 
 /* Функции с полями внутри формул */
@@ -355,17 +324,11 @@ select {
 
 .function-row {
   min-height: 57px;
-  display: grid;
-  grid-template-columns:
-    minmax(115px, auto)
-    minmax(105px, 1fr)
-    12px
-    minmax(105px, 1fr)
-    12px
-    minmax(90px, 1fr)
-    18px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 6px 9px;
+  padding: 9px 0;
   border-bottom: 1px solid #edf0f2;
 }
 
@@ -373,7 +336,6 @@ select {
   font-size: 14px;
   color: #314c60;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .function-term {
@@ -383,21 +345,18 @@ select {
   min-width: 0;
   font-size: 14px;
   color: #40586a;
-  white-space: nowrap;
+  max-width: 100%;
 }
 
 .function-term input {
-  width: 100%;
-  min-width: 0;
+  flex: 0 0 4rem;
+  width: 4rem;
   padding: 7px 3px;
   font-size: 14px;
 }
 
-.function-term span {
-  flex-shrink: 0;
-}
-
 .function-plus {
+  flex-shrink: 0;
   text-align: center;
   color: #526575;
   font-size: 16px;
@@ -464,7 +423,7 @@ select {
 
 .bottom-controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 14px 0;
 }
@@ -727,18 +686,6 @@ select {
   color: #596b78;
 }
 
-.equation-formula {
-  background: #f4f8fa;
-  border: 1px solid #e1e9ed;
-  border-radius: 5px;
-  padding: 14px;
-  margin: 10px 0;
-  font-size: 18px;
-  line-height: 1.65;
-  color: #29495e;
-  overflow-wrap: anywhere;
-}
-
 .equation-list {
   display: grid;
   gap: 12px;
@@ -806,22 +753,9 @@ select {
   overflow-wrap: anywhere;
 }
 
-.equation-values {
-  display: flex;
-  gap: 12px 22px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-  font-size: 15px;
-  color: #596b78;
-}
-
-.equation-values b {
-  color: #2b7fa1;
-}
-
 .function-substitution {
-  display: grid;
-  grid-template-columns: 70px minmax(180px, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 8px 0;
@@ -833,12 +767,7 @@ select {
   padding: 7px 8px;
   border-radius: 3px;
   color: #314b5f;
-}
-
-.equation-small {
-  grid-column: 1 / -1;
-  font-size: 14px;
-  color: #7b8992;
+  overflow-wrap: anywhere;
 }
 
 .equation-inline {
@@ -889,17 +818,6 @@ footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .function-row {
-    grid-template-columns:
-      minmax(110px, auto)
-      minmax(90px, 1fr)
-      10px
-      minmax(90px, 1fr)
-      10px
-      minmax(80px, 1fr)
-      18px;
-    gap: 4px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -933,14 +851,6 @@ footer {
     height: 430px;
   }
 
-  .function-row {
-    min-width: 650px;
-  }
-
-  .function-list {
-    overflow-x: auto;
-  }
-
   .bottom-controls {
     grid-template-columns: 1fr;
   }
@@ -963,14 +873,6 @@ footer {
     text-align: left;
   }
 
-  .function-substitution {
-    grid-template-columns: 55px minmax(120px, 1fr);
-  }
-
-  .function-substitution > span:last-of-type {
-    grid-column: 2;
-  }
-
   .tabs button {
     padding: 11px 12px;
     font-size: 14px;
@@ -990,11 +892,6 @@ footer {
 .disturbance-equation input {
   width: 76px;
   min-width: 60px;
-}
-
-.disturbance-equation .series-formula-input {
-  width: 280px;
-  text-align: left;
 }
 
 .normalization-equation {

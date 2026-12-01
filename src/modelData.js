@@ -70,8 +70,8 @@ export const MODEL = {
   // P_i — positive (1-based номера x_j), N_i — negative (1-based), R_i — disturbances.
   // Для показателя x_i (i = 1..27) используются функции:
   //   f_{3i-2} — при x_i,
-  //   f_{3i-1} — при S_i^+ = mean(x_j, j ∈ P_i),
-  //   f_{3i}   — при S_i^- = mean(x_j, j ∈ N_i).
+  //   f_{3i-1} — от среднего текущих x_j из positive,
+  //   f_{3i}   — от текущего x_j из negative (по одному источнику в строке).
   // В коде x_i соответствует индексу i-1; f_k — индексу k-1.
   equations: [
     { x: 1, positive: [2, 3, 5], negative: [12], disturbances: [{ z: 1 }] },

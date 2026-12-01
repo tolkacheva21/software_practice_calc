@@ -9,10 +9,11 @@ import {
 } from "./modelData.js";
 import {
   DEFAULT_STATE,
-  SCENARIOS,
   calculate,
   checkFunction,
-  initialX,
+  formatArgument,
+  formatEquationValue,
+  functionSources,
   validateState,
 } from "./model.js";
 import "./styles.css";
@@ -32,7 +33,7 @@ const sub = (n) =>
 
 const indexedText = (value) =>
   String(value ?? "").replace(
-    /([xXfzSαβλMBDP])(\d+)/g,
+    /([xfz])(\d+)/g,
     (_, letter, number) => letter + sub(number)
   );
 
@@ -417,9 +418,6 @@ export default function App() {
     setState((s) => ({
       ...s,
       x0: s.x0.map(() => rand(0.2, 0.9)),
-      alpha: s.alpha.map(() => rand(0.5, 1.5)),
-      beta: s.beta.map(() => rand(0.5, 1.5)),
-
       functions: s.functions.map(() => ({
         a: rand(0.08, 0.25),
         b: rand(-0.15, -0.02),
@@ -431,7 +429,6 @@ export default function App() {
         m: rand(5, 40),
         b: rand(0, 5),
         g: rand(1, 15),
-        delta: rand(5, 30),
         low:
           MODEL.disturbances[i].kind === "threshold"
             ? rand(10, 50)
@@ -444,6 +441,15 @@ export default function App() {
     }));
 
     setRows(null);
+    setEquations([]);
+    setTab("input");
+  };
+
+  const reset = () => {
+    setState(structuredClone(DEFAULT_STATE));
+    setRows(null);
+    setEquations([]);
+    setShowFunctions(true);
     setTab("input");
   };
 
@@ -549,8 +555,6 @@ export default function App() {
                     <tr>
                       <th>Показатель</th>
                       <th>xᵢ(0)</th>
-                      <th>αᵢ</th>
-                      <th>βᵢ</th>
                     </tr>
                   </thead>
 
@@ -574,26 +578,6 @@ export default function App() {
                             }
                           />
                         </td>
-
-                        <td>
-                          <NumberField
-                            label={`alpha ${item.id}`}
-                            value={state.alpha[i]}
-                            onChange={(v) =>
-                              setItem("alpha", i, null, v)
-                            }
-                          />
-                        </td>
-
-                        <td>
-                          <NumberField
-                            label={`beta ${item.id}`}
-                            value={state.beta[i]}
-                            onChange={(v) =>
-                              setItem("beta", i, null, v)
-                            }
-                          />
-                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -609,17 +593,52 @@ export default function App() {
               <div className="disturbance-list">
                 {MODEL.disturbances.map((meta, i) => {
                   const item = state.z[i];
+                  const hasThresholds = meta.kind === "threshold";
 
-                  const field = (name, step = "0.1") => (
-                    <NumberField
-                      label={`${name} z${i + 1}`}
-                      value={item[name]}
-                      step={step}
-                      onChange={(v) =>
-                        setItem("z", i, name, v)
-                      }
-                    />
-                  );
+                  const formula = (withValues) => {
+                    const parameter = (name, symbol) => withValues ? (
+                      <NumberField
+                        label={`${name} z${meta.id}`}
+                        value={item[name]}
+                        step="0.1"
+                        onChange={(v) => setItem("z", i, name, v)}
+                      />
+                    ) : <span>{symbol}</span>;
+
+                    const threshold = (name, symbol, label) => withValues ? (
+                      <ThresholdField
+                        label={`${label} z${meta.id}`}
+                        value={item[name]}
+                        onChange={(v) => setItem("z", i, name, v)}
+                      />
+                    ) : <span>{symbol}</span>;
+
+                    return (
+                      <>
+                        <span>z<sub>{meta.id}</sub>(t) = (</span>
+                        {parameter("m", "m")}
+                        <span>+</span>
+                        {parameter("b", "b")}
+                        <span>· t +</span>
+                        {parameter("g", "g")}
+                        <span>· sin(</span>
+                        {parameter("omega", "ω")}
+                        <span>· t +</span>
+                        {parameter("phi", "φ")}
+                        {hasThresholds ? (
+                          <>
+                            <span>) −</span>
+                            {threshold("low", meta.lowLabel, "Нижний порог")}
+                            <span>) / (</span>
+                            {threshold("crit", meta.critLabel, "Верхний порог")}
+                            <span>− {withValues ? `(${item.low ?? "…"})` : meta.lowLabel})</span>
+                          </>
+                        ) : (
+                          <span>)) / 100</span>
+                        )}
+                      </>
+                    );
+                  };
 
                   return (
                     <div className="disturbance" key={meta.id}>
@@ -628,115 +647,11 @@ export default function App() {
                         <span>{meta.name}</span>
                       </div>
 
-                      <label className="shape-select">
-                        Сценарий
-                        <select
-                          value={item.shape}
-                          onChange={(e) =>
-                            setItem("z", i, "shape", e.target.value)
-                          }
-                        >
-                          {Object.entries(SCENARIOS).map(([key, v]) => (
-                            <option key={key} value={key}>
-                              {v.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <div className="disturbance-formula disturbance-equation">
-                        {item.shape === "sine" ? (
-                          <>
-                            <span>
-                              q<sub>{i + 1}</sub>(t) =
-                            </span>
-                            {field("m")}
-                            <span>+</span>
-                            {field("b")}
-                            <span>· t +</span>
-                            {field("g")}
-                            <span>· sin(</span>
-                            {field("omega")}
-                            <span>· t +</span>
-                            {field("phi")}
-                            <span>)</span>
-                          </>
-                        ) : item.shape === "step" ? (
-                          <>
-                            <span>
-                              q<sub>{i + 1}</sub>(t) =
-                            </span>
-                            {field("m")}
-                            <span>+</span>
-                            {field("b")}
-                            <span>· t +</span>
-                            {field("delta")}
-                            <span>· H(t −</span>
-                            {field("t0")}
-                            <span>)</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>
-                              q<sub>{i + 1}</sub>(t) =
-                            </span>
-                            <input
-                              className="series-formula-input"
-                              aria-label={`Временной ряд z${i + 1}`}
-                              value={item.series}
-                              onChange={(e) =>
-                                setItem("z", i, "series", e.target.value)
-                              }
-                              placeholder="0:20; 0.5:30; 1:25"
-                            />
-                          </>
-                        )}
-                      </div>
-
                       <div className="disturbance-formula disturbance-equation normalization-equation">
-                        {meta.kind === "threshold" ? (
-                          <>
-                            <span>
-                              z<sub>{i + 1}</sub>(t) = clip((q<sub>{i + 1}</sub>(t) −
-                            </span>
-
-                            <span>
-                              l<sub>{i + 1}</sub>
-                            </span>
-
-                            <span>) / (</span>
-
-                            <span>
-                              c<sub>{i + 1}</sub>
-                            </span>
-
-                            <span>− l<sub>{i + 1}</sub>), 0, 1)</span>
-
-                            <span>l<sub>{i + 1}</sub> =</span>
-
-                            <ThresholdField
-                              label={`Нижний порог z${i + 1}`}
-                              value={item.low}
-                              onChange={(v) =>
-                                setItem("z", i, "low", v)
-                              }
-                            />
-
-                            <span>c<sub>{i + 1}</sub> =</span>
-
-                            <ThresholdField
-                              label={`Верхний порог z${i + 1}`}
-                              value={item.crit}
-                              onChange={(v) =>
-                                setItem("z", i, "crit", v)
-                              }
-                            />
-                          </>
-                        ) : (
-                          <span>
-                            z<sub>{i + 1}</sub>(t) = clip(q<sub>{i + 1}</sub>(t) / 100, 0, 1)
-                          </span>
-                        )}
+                        {formula(false)}
+                      </div>
+                      <div className="disturbance-formula disturbance-equation">
+                        {formula(true)}
                       </div>
                     </div>
                   );
@@ -767,74 +682,32 @@ export default function App() {
 
                   <div className="function-list">
                     {state.functions.map((p, i) => {
-                      const n = Math.floor(i / 3) + 1;
-
-                      const argType = i % 3;
-
+                      const eq = MODEL.equations[Math.floor(i / 3)];
+                      const sources = functionSources(eq)[i % 3];
                       const check = checkFunction(p);
-
-                      const variable =
-                        argType === 0 ? (
-                          <>x<sub>{n}</sub></>
-                        ) : (
-                          <>
-                            S<sub>{n}</sub>
-                            <sup>{argType === 1 ? "+" : "−"}</sup>
-                          </>
-                        );
-
-                      const variablePower = (power) => (
-                        <>
-                          {variable}
-                          <sup>{power}</sup>
-                        </>
-                      );
+                      const argument = indexedText(formatArgument(sources));
+                      const factor = sources.length > 1 ? `(${argument})` : argument;
 
                       return (
                         <div className="function-row" key={i}>
                           <b className="function-name">
-                            f<sub>{i + 1}</sub>({variable}) =
+                            f<sub>{i + 1}</sub>({argument}) =
                           </b>
 
-                          <div className="function-term">
-                            <NumberField
-                              label={`a${i + 1}`}
-                              value={p.a}
-                              step="0.01"
-                              onChange={(v) =>
-                                setItem("functions", i, "a", v)
-                              }
-                            />
-                            <span>{variablePower(3)}</span>
-                          </div>
-
-                          <span className="function-plus">+</span>
-
-                          <div className="function-term">
-                            <NumberField
-                              label={`b${i + 1}`}
-                              value={p.b}
-                              step="0.01"
-                              onChange={(v) =>
-                                setItem("functions", i, "b", v)
-                              }
-                            />
-                            <span>{variablePower(2)}</span>
-                          </div>
-
-                          <span className="function-plus">+</span>
-
-                          <div className="function-term">
-                            <NumberField
-                              label={`c${i + 1}`}
-                              value={p.c}
-                              step="0.01"
-                              onChange={(v) =>
-                                setItem("functions", i, "c", v)
-                              }
-                            />
-                            <span>{variable}</span>
-                          </div>
+                          {["a", "b", "c"].map((coefficient, term) => (
+                            <div className="function-term" key={coefficient}>
+                              {term > 0 && <span className="function-plus">+</span>}
+                              <NumberField
+                                label={`${coefficient}${i + 1}`}
+                                value={p[coefficient]}
+                                onChange={(v) => setItem("functions", i, coefficient, v)}
+                              />
+                              <span>
+                                · {factor}
+                                {term < 2 && <sup>{3 - term}</sup>}
+                              </span>
+                            </div>
+                          ))}
 
                           <span
                             className={`function-check ${
@@ -899,6 +772,8 @@ export default function App() {
               Заполнить случайными значениями
             </button>
 
+            <button onClick={reset}>Сбросить форму</button>
+
             <button className="calculate-button" onClick={run}>
               Рассчитать результат
             </button>
@@ -914,7 +789,7 @@ export default function App() {
 
           <div className="matrix-checks">
             <b>
-              {matrixCheck.valid ? "Проверка матрицы пройдена" : "Обнаружены ошибки матрицы"}
+              {matrixCheck.ok ? "Проверка матрицы пройдена" : "Обнаружены ошибки матрицы"}
             </b>
             <span>Размер: 27 × 32</span>
           </div>
@@ -1031,20 +906,11 @@ export default function App() {
           <section className="equation-method">
             <h3>Используемая модель</h3>
 
-            <div className="equation-formula">
-              dxᵢ/dt = f₍₃ᵢ₋₂₎(xᵢ) · [αᵢ·f₍₃ᵢ₋₁₎(Sᵢ⁺) −
-              βᵢ·f₍₃ᵢ₎(Sᵢ⁻)·Mᵢ]
-            </div>
-
-            <div className="equation-formula">
-              Mᵢ = 1 + 0,5 · Σ zᵣ для связанных возмущений
-            </div>
-
             <p>
-              Вспомогательные функции:
-              fₖ(u) = aₖu³ + bₖu² + cₖu.
-              Интегрирование — методом Рунге — Кутты 4-го порядка;
-              значения xᵢ ограничиваются диапазоном [0; 1].
+              В f₍₃ᵢ₋₂₎ подставляется xᵢ, в f₍₃ᵢ₋₁₎ — среднее по
+              положительным связям, а в f₍₃ᵢ₎ — значение по отрицательной
+              связи. Связанные возмущения усиливают отрицательное влияние
+              в (1 + 0,5 · Σ zᵣ) раза.
             </p>
           </section>
 
@@ -1061,7 +927,7 @@ export default function App() {
 
                   <div className="equation-derivative">
                     <span>Производная при t = 0</span>
-                    <b>{fmt(item.derivative)}</b>
+                    <b>{formatEquationValue(item.derivative)}</b>
                   </div>
                 </div>
 
@@ -1073,103 +939,52 @@ export default function App() {
                 </div>
 
                 <div className="equation-section">
-                  <b>2. Агрегированные влияния</b>
+                  <b>2. Числовая подстановка в функции</b>
 
-                  <div className="equation-values">
-                    <span>
-                      S<sub>{item.id}</sub><sup>+</sup> =
-                      {" "}{indexedText(item.sPositiveText)} =
-                      {" "}<b>{fmt(item.sPositive)}</b>
-                    </span>
-
-                    <span>
-                      S<sub>{item.id}</sub><sup>−</sup> =
-                      {" "}{indexedText(item.sNegativeText)} =
-                      {" "}<b>{fmt(item.sNegative)}</b>
-                    </span>
-
-                    <span>
-                      α<sub>{item.id}</sub> = <b>{fmt(item.alpha)}</b>
-                    </span>
-
-                    <span>
-                      β<sub>{item.id}</sub> = <b>{fmt(item.beta)}</b>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="equation-section">
-                  <b>3. Подстановка коэффициентов функций</b>
-
-                  {item.functionIds.map((id, i) => {
-                    const p = state.functions[id - 1];
-
-                    return (
-                      <div
-                        className="function-substitution"
-                        key={id}
-                      >
-                        <span>
-                          f<sub>{id}</sub>(u)
-                        </span>
-
-                        <code>
-                          {p.a}u³ + {p.b}u² + {p.c}u
-                        </code>
-
-                        <span>
-                          = {fmt(item.functionValues[i])}
-                        </span>
-
-                        <div className="equation-small">
-                          Аргумент: {item.functionTexts[i]}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="equation-section">
-                  <b>4. Влияние внешних возмущений</b>
-
-                  <div className="equation-expression">
-                    M<sub>{item.id}</sub>(0) = 1 +
-                    {" "}{indexedText(item.multiplierText || "0")} =
-                    {" "}{fmt(item.externalMultiplier)}
-                  </div>
-
-                  {item.multipliers.map((m) => (
-                    <span
-                      className="equation-inline"
-                      key={m.z}
-                    >
-                      z<sub>{m.z}</sub>(0) = {fmt(m.value)}; λ = 0,5
-                    </span>
+                  {item.functions.map(({ id, argument, input, substitution, value }) => (
+                    <div className="function-substitution" key={id}>
+                      <span>
+                        f<sub>{id}</sub>({indexedText(argument)}) ≈
+                        {" "}f<sub>{id}</sub>({formatEquationValue(input)})
+                      </span>
+                      <code>= {substitution}</code>
+                      <span>≈ {formatEquationValue(value)}</span>
+                    </div>
                   ))}
                 </div>
 
                 <div className="equation-section">
-                  <b>5. Полная подстановка</b>
+                  <b>3. Влияние внешних возмущений</b>
+
+                  {item.disturbances.length > 0 ? (
+                    <>
+                      <div className="equation-expression">
+                        {indexedText(item.symbolicMultiplier)} =
+                        {" "}{item.numericMultiplier} ≈ {formatEquationValue(item.externalMultiplier)}
+                      </div>
+                      {item.disturbances.map(({ id, value }) => (
+                        <span className="equation-inline" key={id}>
+                          z<sub>{id}</sub>(0) ≈ {formatEquationValue(value)}
+                        </span>
+                      ))}
+                    </>
+                  ) : (
+                    <div className="equation-expression">Связанных возмущений нет.</div>
+                  )}
+                </div>
+
+                <div className="equation-section">
+                  <b>4. Полная подстановка</b>
                   <div className="equation-expression">
-                    dx<sub>{item.id}</sub>/dt =
+                    dx<sub>{item.id}</sub>/dt ≈
                     {" "}{item.substitutedText}
                   </div>
                 </div>
 
                 <div className="equation-calculation">
                   <div>
-                    B<sub>{item.id}</sub> ={" "}
-                    <b>{fmt(item.positivePart)}</b>
-                  </div>
-
-                  <div>
-                    D<sub>{item.id}</sub> ={" "}
-                    <b>{fmt(item.negativePart)}</b>
-                  </div>
-
-                  <div>
-                    dx<sub>{item.id}</sub>/dt ={" "}
-                    <b>{fmt(item.derivative)}</b>
+                    dx<sub>{item.id}</sub>/dt ≈{" "}
+                    <b>{formatEquationValue(item.derivative)}</b>
                   </div>
                 </div>
               </section>

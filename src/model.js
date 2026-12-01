@@ -14,7 +14,7 @@ const clamp = (v) =>
 const safe = (v) =>
   Number.isFinite(Number(v)) ? Number(v) : 0;
 
-const fmt = (v) => safe(v).toFixed(5);
+export const formatEquationValue = (v) => safe(v).toFixed(5);
 
 // Коэффициент влияния возмущений.
 // Он остаётся внутренним параметром модели, а не полем интерфейса.
@@ -22,10 +22,6 @@ const FIXED_LAMBDA = 0.5;
 
 export const DEFAULT_STATE = {
   x0: Array(27).fill(DEMO_X0),
-
-  alpha: Array(27).fill(1),
-
-  beta: Array(27).fill(1),
 
   functions: Array.from(
     { length: 81 },
@@ -38,91 +34,54 @@ export const DEFAULT_STATE = {
 
   z: [
     {
-      shape: "sine",
       m: 20,
       b: 0,
       g: 10,
       omega: 1,
       phi: 0,
-      delta: 20,
-      t0: 0.5,
       low: null,
       crit: null,
-      series: "0:20; 0.5:35; 1:25",
     },
     {
-      shape: "sine",
       m: 15,
       b: 0,
       g: 8,
       omega: 1,
       phi: 0,
-      delta: 15,
-      t0: 0.5,
       low: null,
       crit: null,
-      series: "0:15; 0.5:30; 1:20",
     },
     {
-      shape: "sine",
       m: 60,
       b: 0,
       g: 20,
       omega: 1,
       phi: 0,
-      delta: 40,
-      t0: 0.5,
       low: 20,
       crit: 120,
-      series: "0:60; 0.5:120; 1:90",
     },
     {
-      shape: "sine",
       m: 8,
       b: 0,
       g: 2,
       omega: 1,
       phi: 0,
-      delta: 4,
-      t0: 0.5,
       low: 2,
       crit: 17,
-      series: "0:8; 0.5:12; 1:10",
     },
     {
-      shape: "sine",
       m: 20,
       b: 0,
       g: 10,
       omega: 1,
       phi: 0,
-      delta: 20,
-      t0: 0.5,
       low: null,
       crit: null,
-      series: "0:20; 0.5:40; 1:30",
     },
   ],
 
   duration: 1,
   step: 0.01,
-};
-
-export const SCENARIOS = {
-  sine: {
-    label: "Тренд с колебаниями",
-    text: "m + b·t + g·sin(ωt + φ)",
-  },
-
-  step: {
-    label: "Внезапный скачок",
-    text: "m + b·t + Δ·H(t − t₀)",
-  },
-
-  series: {
-    label: "Временной ряд",
-    text: "линейная интерполяция измерений",
-  },
 };
 
 // Кубическая функция без свободного члена d.
@@ -158,79 +117,37 @@ export function checkFunction(p) {
   };
 }
 
-const polynomialText = (p, u) =>
-  `${fmt(p.a)}·${fmt(u)}³ + ` +
-  `${fmt(p.b)}·${fmt(u)}² + ` +
-  `${fmt(p.c)}·${fmt(u)}`;
+const polynomialText = (p, u) => {
+  const argument = `(${formatEquationValue(u)})`;
+  const signedTerm = (coefficient, power) => {
+    const sign = safe(coefficient) < 0 ? "−" : "+";
+    return `${sign} ${formatEquationValue(Math.abs(safe(coefficient)))}·${argument}${power}`;
+  };
+  return `${formatEquationValue(p.a)}·${argument}³ ${signedTerm(p.b, "²")} ${signedTerm(p.c, "")}`;
+};
 
-const meanOf = (x, ids) =>
-  ids.length
-    ? ids.reduce(
-        (sum, id) => sum + x[id - 1],
-        0
-      ) / ids.length
-    : 0;
+export const functionSources = (eq) => [
+  [eq.x],
+  eq.positive,
+  eq.negative,
+];
 
-const parseSeries = (value) =>
-  String(value ?? "")
-    .split(/[;,\n]+/)
-    .map((s) => s.split(":"))
-    .map(([t, v]) => [Number(t), Number(v)])
-    .filter(
-      ([t, v]) =>
-        Number.isFinite(t) &&
-        Number.isFinite(v)
-    )
-    .sort((a, b) => a[0] - b[0]);
+export function formatArgument(ids) {
+  const terms = ids.map((id) => `x${id}`);
+  if (terms.length < 2) return terms[0] ?? "0";
+  return `(${terms.join(" + ")})/${terms.length}`;
+}
 
-function interpolate(points, t) {
-  if (!points.length) return NaN;
-
-  if (t <= points[0][0]) {
-    return points[0][1];
-  }
-
-  if (t >= points.at(-1)[0]) {
-    return points.at(-1)[1];
-  }
-
-  for (let i = 1; i < points.length; i += 1) {
-    if (t <= points[i][0]) {
-      const [t1, v1] = points[i];
-      const [t0, v0] = points[i - 1];
-
-      return t1 === t0
-        ? v1
-        : v0 +
-            ((v1 - v0) * (t - t0)) /
-              (t1 - t0);
-    }
-  }
-
-  return points.at(-1)[1];
+function meanOf(x, ids) {
+  if (ids.length === 1) return x[ids[0] - 1];
+  if (ids.length === 0) return 0;
+  return ids.reduce((sum, id) => sum + x[id - 1], 0) / ids.length;
 }
 
 // Исходное значение возмущения q(t).
 export function qValue(t, item) {
   const m = safe(item.m);
   const b = safe(item.b);
-
-  if (item.shape === "step") {
-    return (
-      m +
-      b * t +
-      (t >= safe(item.t0) ? safe(item.delta) : 0)
-    );
-  }
-
-  if (item.shape === "series") {
-    const v = interpolate(
-      parseSeries(item.series),
-      t
-    );
-
-    return Number.isFinite(v) ? v : m;
-  }
 
   return (
     m +
@@ -284,162 +201,80 @@ export function initialX(state) {
   );
 }
 
+function evaluateEquation(eq, x, functions, z) {
+  const first = 3 * (eq.x - 1);
+  const argumentsAtX = functionSources(eq).map((ids) => meanOf(x, ids));
+  const functionValues = argumentsAtX.map((u, i) => poly(functions[first + i], u));
+  const disturbanceSum = eq.disturbances.reduce(
+    (sum, { z: id }) => sum + z[id - 1],
+    0
+  );
+  const externalMultiplier = 1 + FIXED_LAMBDA * disturbanceSum;
+  const [own, positive, negative] = functionValues;
+  const derivative = own * (positive - negative * externalMultiplier);
+
+  return { argumentsAtX, functionValues, externalMultiplier, derivative };
+}
+
 // Правая часть системы дифференциальных уравнений.
-function deriv(t, x, state, zOverride) {
-  const z = zOverride ?? zAt(t, state);
-
-  return MODEL.equations.map((eq, i) => {
-    const f0 = state.functions[3 * i];
-    const fPlus = state.functions[3 * i + 1];
-    const fMinus = state.functions[3 * i + 2];
-
-    const sPlus = meanOf(x, eq.positive);
-    const sMinus = meanOf(x, eq.negative);
-
-    const multiplier =
-      1 +
-      eq.disturbances.reduce(
-        (sum, item) =>
-          sum +
-          FIXED_LAMBDA * z[item.z - 1],
-        0
-      );
-
-    return (
-      poly(f0, x[i]) *
-      (
-        safe(state.alpha[i]) *
-          poly(fPlus, sPlus) -
-        safe(state.beta[i]) *
-          poly(fMinus, sMinus) *
-          multiplier
-      )
-    );
-  });
+function deriv(t, x, state) {
+  const z = zAt(t, state);
+  return MODEL.equations.map(
+    (eq) => evaluateEquation(eq, x, state.functions, z).derivative
+  );
 }
 
 // Формирование подробностей для вкладки уравнений.
 function buildEquationDetails(state, x) {
   const z = zAt(0, state);
 
-  return MODEL.equations.map((eq, i) => {
-    const id = i + 1;
-
-    const ids = [
-      3 * id - 2,
-      3 * id - 1,
-      3 * id,
-    ];
-
-    const funcs = ids.map(
-      (n) => state.functions[n - 1]
+  return MODEL.equations.map((eq) => {
+    const id = eq.x;
+    const result = evaluateEquation(eq, x, state.functions, z);
+    const { argumentsAtX, functionValues, externalMultiplier } = result;
+    const functions = functionSources(eq).map((sources, i) => {
+      const functionId = 3 * id - 2 + i;
+      return {
+        id: functionId,
+        argument: formatArgument(sources),
+        input: argumentsAtX[i],
+        substitution: polynomialText(state.functions[functionId - 1], argumentsAtX[i]),
+        value: functionValues[i],
+      };
+    });
+    const [own, positive, negative] = functions.map(
+      (f) => `f${f.id}(${f.argument})`
     );
-
-    const sPositive = meanOf(
-      x,
-      eq.positive
-    );
-
-    const sNegative = meanOf(
-      x,
-      eq.negative
-    );
-
-    const alpha = safe(state.alpha[i]);
-    const beta = safe(state.beta[i]);
-
-    const multipliers = eq.disturbances.map(
-      (item) => ({
-        z: item.z,
-        lambda: FIXED_LAMBDA,
-        value: z[item.z - 1],
-        product:
-          FIXED_LAMBDA * z[item.z - 1],
-      })
-    );
-
-    const externalMultiplier =
-      1 +
-      multipliers.reduce(
-        (sum, item) => sum + item.product,
-        0
-      );
-
-    const functionValues = [
-      poly(funcs[0], x[i]),
-      poly(funcs[1], sPositive),
-      poly(funcs[2], sNegative),
-    ];
-
-    const functionTexts = [
-      polynomialText(funcs[0], x[i]),
-      polynomialText(funcs[1], sPositive),
-      polynomialText(funcs[2], sNegative),
-    ];
-
-    const positivePart =
-      alpha * functionValues[1];
-
-    const negativePart =
-      beta *
-      functionValues[2] *
-      externalMultiplier;
-
-    const value =
-      functionValues[0] *
-      (positivePart - negativePart);
-
-    const listText = (idsList) =>
-      idsList.length
-        ? `(1/${idsList.length})·(${idsList
-            .map((n) => `x${n}`)
-            .join(" + ")})`
-        : "0";
-
-    const multiplierText = multipliers
-      .map((m) => `0.5·z${m.z}`)
-      .join(" + ");
+    const disturbances = eq.disturbances.map(({ z: id }) => ({
+      id,
+      value: z[id - 1],
+    }));
+    const hasDisturbances = disturbances.length > 0;
+    const multiplierText = (terms) =>
+      `1 + ${FIXED_LAMBDA}·${terms.length === 1 ? terms[0] : `(${terms.join(" + ")})`}`;
+    const symbolicMultiplier = hasDisturbances
+      ? multiplierText(disturbances.map(({ id }) => `z${id}`))
+      : "";
+    const numericMultiplier = hasDisturbances
+      ? multiplierText(disturbances.map(({ value }) => formatEquationValue(value)))
+      : "";
+    const [ownValue, positiveValue, negativeValue] = functionValues.map(formatEquationValue);
 
     return {
       id,
-
-      name:
-        MODEL.indicators[i]?.name ??
-        `Показатель x${id}`,
-
-      sPositive,
-      sNegative,
-
-      sPositiveText: listText(eq.positive),
-      sNegativeText: listText(eq.negative),
-
-      alpha,
-      beta,
-
-      functionIds: ids,
-      functionTexts,
-      functionValues,
-
-      multipliers,
-      multiplierText,
+      name: MODEL.indicators[id - 1].name,
+      functions,
+      disturbances,
+      symbolicMultiplier,
+      numericMultiplier,
       externalMultiplier,
-
-      positivePart,
-      negativePart,
-      derivative: value,
-
+      derivative: result.derivative,
       equationText:
-        `dx${id}/dt = f${ids[0]}(x${id}) · ` +
-        `[α${id}·f${ids[1]}(S${id}⁺) − ` +
-        `β${id}·f${ids[2]}(S${id}⁻)·M${id}]`,
-
+        `dx${id}/dt = ${own} · [${positive} − ${negative}` +
+        (hasDisturbances ? ` · (${symbolicMultiplier})]` : "]"),
       substitutedText:
-        `(${fmt(functionValues[0])}) × ` +
-        `[${fmt(alpha)} × ` +
-        `(${fmt(functionValues[1])}) − ` +
-        `${fmt(beta)} × ` +
-        `(${fmt(functionValues[2])}) × ` +
-        `(${fmt(externalMultiplier)})]`,
+        `(${ownValue}) × [(${positiveValue}) − (${negativeValue})` +
+        (hasDisturbances ? ` × (${formatEquationValue(externalMultiplier)})]` : "]"),
     };
   });
 }
@@ -565,15 +400,6 @@ export function validateState(state) {
       warnings.push(
         `Для z${i + 1} необходимо задать пороги: ` +
         `верхний порог должен быть больше нижнего.`
-      );
-    }
-
-    if (
-      item.shape === "series" &&
-      parseSeries(item.series).length < 2
-    ) {
-      warnings.push(
-        `Временной ряд z${i + 1} должен содержать минимум две точки.`
       );
     }
   });
