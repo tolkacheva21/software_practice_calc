@@ -624,14 +624,15 @@ select {
 
 .radar {
   width: 100%;
-  max-width: 280px;
+  max-width: 360px;
   display: block;
   margin: auto;
 }
 
 .radar-label {
-  font-size: 8px;
-  fill: #566675;
+  font-size: 13px;
+  font-weight: 700;
+  fill: #344a5a;
 }
 
 .radar-card small {
@@ -639,39 +640,17 @@ select {
   color: #89949d;
 }
 
-/* Итоговая оценка */
-
-.summary-panel {
+.radar-legend {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
 }
 
-.summary-main {
-  display: flex;
+.radar-legend span {
+  display: inline-flex;
   align-items: center;
-  gap: 20px;
-  background: #eef7fa;
-  border: 1px solid #cce8f0;
-  border-radius: 5px;
-  padding: 17px 20px;
-}
-
-.summary-main span {
-  font-size: 17px;
-  color: #466273;
-}
-
-.summary-main b {
-  font-size: 32px;
-  color: #167da5;
-}
-
-.summary-panel p {
-  font-size: 16px;
-  color: #6c7a86;
+  gap: 6px;
 }
 
 /* Уравнения */
@@ -857,11 +836,6 @@ footer {
 
   .radar-grid {
     grid-template-columns: 1fr;
-  }
-
-  .summary-main {
-    width: 100%;
-    justify-content: space-between;
   }
 
   .equation-card-header {

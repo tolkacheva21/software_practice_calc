@@ -44,6 +44,7 @@ function NumberField({
   min,
   max,
   label,
+  allowEmpty = false,
 }) {
   return (
     <input
@@ -55,7 +56,7 @@ function NumberField({
       min={min}
       max={max}
       onChange={(e) =>
-        onChange(e.target.value === "" ? 0 : Number(e.target.value))
+        onChange(e.target.value === "" && allowEmpty ? null : Number(e.target.value))
       }
     />
   );
@@ -89,7 +90,12 @@ const COLORS = [
   "#65717c",
 ];
 
-function LineChart({ rows }) {
+const INDICATOR_GROUPS = [0, 9, 18].map((start) =>
+  MODEL.indicators.slice(start, start + 9)
+);
+
+function IndicatorChart({ rows, indicators, range }) {
+  const plotId = `plot-${indicators[0].id}`;
   const W = 1250;
   const H = 540;
   const L = 65;
@@ -102,9 +108,7 @@ function LineChart({ rows }) {
   const xx = (t) => L + (t / lastT) * (W - L - R);
   const yy = (v) => T + (1 - clamp(v)) * (H - T - B);
 
-  const smoothPath = (values) => {
-    const pts = values.map((v, i) => [xx(rows[i].t), yy(v)]);
-
+  const smoothPath = (pts) => {
     if (pts.length < 2) return "";
 
     let d = `M ${pts[0][0]} ${pts[0][1]}`;
@@ -132,11 +136,11 @@ function LineChart({ rows }) {
   };
 
   // Распределяем подписи по вертикали, чтобы они не накладывались.
-  const labelPositions = MODEL.indicators.map((item, i) => ({
+  const labelPositions = indicators.map((item, i) => ({
     id: item.id,
     name: item.name,
-    color: COLORS[i % COLORS.length],
-    actualY: yy(rows.at(-1).x[i]),
+    color: COLORS[i],
+    actualY: yy(rows.at(-1).x[item.id - 1]),
   }));
 
   labelPositions.sort((a, b) => a.actualY - b.actualY);
@@ -169,7 +173,7 @@ function LineChart({ rows }) {
         viewBox={`0 0 ${W} ${H}`}
         className="line-chart"
         role="img"
-        aria-label="График изменения 27 показателей"
+        aria-label={`График изменения показателей ${range}`}
       >
         {Array.from({ length: 11 }, (_, i) => {
           const v = i / 10;
@@ -238,7 +242,7 @@ function LineChart({ rows }) {
         </text>
 
         <defs>
-          <clipPath id="plot">
+          <clipPath id={plotId}>
             <rect
               x={L}
               y={T}
@@ -248,17 +252,22 @@ function LineChart({ rows }) {
           </clipPath>
         </defs>
 
-        <g clipPath="url(#plot)">
-          {MODEL.indicators.map((item, i) => (
-            <path
-              key={item.id}
-              d={smoothPath(rows.map((r) => r.x[i]))}
-              fill="none"
-              stroke={COLORS[i % COLORS.length]}
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-          ))}
+        <g clipPath={`url(#${plotId})`}>
+          {indicators.map((item, i) => {
+            const points = rows.map(({ t, x }) => [xx(t), yy(x[item.id - 1])]);
+            const color = COLORS[i];
+
+            return (
+              <path
+                key={item.id}
+                d={smoothPath(points)}
+                fill="none"
+                stroke={color}
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+            );
+          })}
         </g>
 
         {/* Подписи каждой кривой непосредственно на графике */}
@@ -296,15 +305,30 @@ function LineChart({ rows }) {
   );
 }
 
-function RadarChart({ row, initialRow }) {
+const RADAR_STROKES = {
+  initial: "#964503",
+  current: "#174eb5",
+  limit: "#ff0000",
+};
+const RADAR_LIMIT_DASH = "5 3";
+
+function RadarChart({ row, initialRow, limit }) {
   const cx = 150;
   const cy = 140;
-  const r = 96;
+  const r = 115;
   const count = 27;
+  const exceedsLimit = limit !== null && row.P - limit > 1e-12;
+  const legend = [
+    { label: "Начальные значения", color: RADAR_STROKES.initial },
+    { label: "Текущие значения", color: RADAR_STROKES.current },
+  ];
+  if (limit !== null) {
+    legend.push({ label: "Предел", color: RADAR_STROKES.limit, dash: RADAR_LIMIT_DASH });
+  }
 
-  const point = (i, v) => {
+  const point = (i, v, offset = 0) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / count;
-    const rr = r * clamp(v);
+    const rr = r * clamp(v) + offset;
 
     return [
       cx + rr * Math.cos(a),
@@ -331,7 +355,7 @@ function RadarChart({ row, initialRow }) {
 
         {Array.from({ length: 27 }, (_, i) => {
           const [x, y] = point(i, 1);
-          const [tx, ty] = point(i, 1.12);
+          const [tx, ty] = point(i, 1, 16);
 
           return (
             <g key={i}>
@@ -347,9 +371,10 @@ function RadarChart({ row, initialRow }) {
                 x={tx}
                 y={ty}
                 textAnchor="middle"
+                dominantBaseline="middle"
                 className="radar-label"
               >
-                {sub(i + 1)}
+                x<tspan fontSize="0.82em" baselineShift="sub">{i + 1}</tspan>
               </text>
             </g>
           );
@@ -357,22 +382,47 @@ function RadarChart({ row, initialRow }) {
 
         <polygon
           points={polygon(initialRow.x)}
-          fill="#e33434"
+          fill="#c25903"
           fillOpacity="0.08"
-          stroke="#e33434"
+          stroke={RADAR_STROKES.initial}
           strokeWidth="2.5"
         />
 
         <polygon
           points={polygon(row.x)}
-          fill="#527fd0"
-          fillOpacity="0.35"
-          stroke="#174db5"
+          fill="#5e96ff60"
+          fillOpacity="0.22"
+          stroke={RADAR_STROKES.current}
           strokeWidth="2.5"
         />
+
+        {limit !== null && (
+          <polygon
+            points={polygon(Array(count).fill(limit))}
+            fill="none"
+            stroke={RADAR_STROKES.limit}
+            strokeWidth="2.5"
+            strokeDasharray={RADAR_LIMIT_DASH}
+          />
+        )}
       </svg>
 
-      <small>Красный — начальные значения; синий — текущие</small>
+      <small className="radar-legend">
+        {legend.map(({ label, color, dash }) => (
+          <span key={label}>
+            <svg width="26" height="8" aria-hidden="true">
+              <line x1="1" y1="4" x2="25" y2="4" stroke={color} strokeWidth="2.5" strokeDasharray={dash} />
+            </svg>
+            {label}
+          </span>
+        ))}
+      </small>
+      {limit !== null && (
+        <p>
+          Предел {String(limit).replace(".", ",")}.
+          {exceedsLimit && <>{" "}<b>Предел превышен</b></>}
+        </p>
+      )}
     </div>
   );
 }
@@ -386,6 +436,7 @@ export default function App() {
   const [rows, setRows] = useState(null);
   const [equations, setEquations] = useState([]);
   const [showFunctions, setShowFunctions] = useState(true);
+  const [practicabilityLimit, setPracticabilityLimit] = useState(null);
 
   const warnings = useMemo(
     () => validateState(state),
@@ -450,6 +501,7 @@ export default function App() {
     setRows(null);
     setEquations([]);
     setShowFunctions(true);
+    setPracticabilityLimit(null);
     setTab("input");
   };
 
@@ -756,6 +808,21 @@ export default function App() {
                 }
               />
             </label>
+
+            <label>
+              Предельная практичность P
+              <NumberField
+                label="Предельная практичность P (от 0 до 1)"
+                value={practicabilityLimit}
+                min="0"
+                max="1"
+                step="any"
+                allowEmpty
+                onChange={(v) =>
+                  setPracticabilityLimit(v === null ? null : clamp(v))
+                }
+              />
+            </label>
           </section>
 
           {warnings.length > 0 && (
@@ -850,12 +917,21 @@ export default function App() {
           </div>
 
           <section className="result-panel">
-            <h3>График изменения показателей во времени (0–1)</h3>
+            <h3>Графики изменения показателей во времени (0–1)</h3>
             <p className="chart-description">
               Обозначения x₁–x₂₇ подписаны непосредственно возле
               соответствующих кривых.
             </p>
-            <LineChart rows={rows} />
+            {INDICATOR_GROUPS.map((indicators) => {
+              const range = `x${sub(indicators[0].id)}–x${sub(indicators.at(-1).id)}`;
+
+              return (
+                <section key={indicators[0].id}>
+                  <h4>{range}</h4>
+                  <IndicatorChart rows={rows} indicators={indicators} range={range} />
+                </section>
+              );
+            })}
           </section>
 
           <section className="result-panel">
@@ -867,23 +943,10 @@ export default function App() {
                   key={i}
                   row={row}
                   initialRow={rows[0]}
+                  limit={practicabilityLimit}
                 />
               ))}
             </div>
-          </section>
-
-          <section className="result-panel summary-panel">
-            <div className="summary-main">
-              <span>
-                Итоговая практичность P при t ={" "}
-                {fmt(rows.at(-1).t)}
-              </span>
-              <b>{fmt(rows.at(-1).P)}</b>
-            </div>
-
-            <p>
-              P = (x₁ + x₂ + … + x₂₇) / 27
-            </p>
           </section>
         </div>
       )}
